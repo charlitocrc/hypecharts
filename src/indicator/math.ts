@@ -1,348 +1,333 @@
-import type { IndicatorDrawCallback, KLineData } from 'klinecharts'
+import {
+  IndicatorSeries,
+  type Indicator,
+  type IndicatorDrawCallback,
+  type IndicatorFigure,
+  type IndicatorTemplate,
+  type KLineData
+} from 'klinecharts'
 
 export type Value = number | undefined
-
 export const DAY = 86_400_000
 
-export const positiveInt = (value: unknown, fallback: number): number => {
-  const parsed = Math.floor(Number(value))
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+export const positiveInt = (v: unknown, fb: number): number => {
+  const n = Math.floor(Number(v))
+  return Number.isFinite(n) && n > 0 ? n : fb
 }
 
-export const positiveNumber = (value: unknown, fallback: number): number => {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+export const nonNegativeInt = (v: unknown, fb: number): number => {
+  const n = Math.floor(Number(v))
+  return Number.isFinite(n) && n >= 0 ? n : fb
 }
+
+export const positiveNumber = (v: unknown, fb: number): number => {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : fb
+}
+
+export const closes = (d: KLineData[]): number[] => d.map(b => b.close)
+export const highs = (d: KLineData[]): number[] => d.map(b => b.high)
+export const lows = (d: KLineData[]): number[] => d.map(b => b.low)
+export const vols = (d: KLineData[]): number[] => d.map(b => b.volume ?? 0)
+export const hlc3 = (d: KLineData[]): number[] => d.map(b => (b.high + b.low + b.close) / 3)
+export const hl2 = (d: KLineData[]): number[] => d.map(b => (b.high + b.low) / 2)
+
+export const toSingle = (vals: Value[]): Array<{ value?: number }> =>
+  vals.map(v => v === undefined ? {} : { value: v })
+
+export const toRows = <T extends Record<string, number | undefined>>(
+  len: number,
+  cols: Record<keyof T, Value[]>
+): T[] => {
+  const keys = Object.keys(cols) as Array<keyof T>
+  const out = new Array<T>(len)
+  for (let i = 0; i < len; i++) {
+    const row = {} as T
+    for (let k = 0; k < keys.length; k++) {
+      const v = cols[keys[k]][i]
+      if (v !== undefined) row[keys[k]] = v as T[keyof T]
+    }
+    out[i] = row
+  }
+  return out
+}
+
+export type FigSpec =
+  | [key: string, title: string]
+  | [key: string, title: string, color: string]
+  | IndicatorFigure<any>
+
+export const figs = (...items: FigSpec[]): IndicatorFigure<any>[] =>
+  items.map(f => Array.isArray(f)
+    ? { key: f[0], title: f[1], type: 'line', ...(f[2] ? { styles: () => ({ color: f[2] }) } : {}) }
+    : f)
+
+export const barColor = (key: string, up = '#2DC08E', down = '#F92855'): IndicatorFigure<any>['styles'] =>
+  ({ current }) => ({ style: 'fill', color: ((current.indicatorData as any)?.[key] ?? 0) >= 0 ? up : down })
+
+export const ind = <T = any>(
+  name: string,
+  spec: {
+    shortName?: string
+    price?: boolean
+    params?: any[]
+    precision?: number
+    minValue?: number
+    maxValue?: number
+    bounds?: [number, number]
+    big?: boolean
+    guides?: number[]
+    figures: FigSpec[] | IndicatorFigure<T>[]
+    draw?: IndicatorDrawCallback<T>
+    calc: (dataList: KLineData[], indicator: Indicator<T>) => T[]
+  }
+): IndicatorTemplate<T> => ({
+  name,
+  shortName: spec.shortName ?? name,
+  ...(spec.price ? { series: IndicatorSeries.Price, shouldOhlc: true } : {}),
+  ...(spec.big ? { shouldFormatBigNumber: true } : {}),
+  calcParams: spec.params ?? [],
+  precision: spec.precision ?? 2,
+  ...(spec.bounds ? { minValue: spec.bounds[0], maxValue: spec.bounds[1] } : {}),
+  ...(spec.minValue !== undefined ? { minValue: spec.minValue } : {}),
+  ...(spec.maxValue !== undefined ? { maxValue: spec.maxValue } : {}),
+  figures: (spec.figures as FigSpec[]).map(f => Array.isArray(f) ? figs(f)[0] : f),
+  ...(spec.draw ? { draw: spec.draw } : spec.guides ? { draw: guideLines(spec.guides) } : {}),
+  calc: spec.calc
+})
 
 export const rollingSum = (values: number[], period: number): number[] => {
-  const result = new Array<number>(values.length).fill(0)
+  const out = new Array<number>(values.length).fill(0)
   let sum = 0
   for (let i = 0; i < values.length; i++) {
     sum += values[i]
     if (i >= period) sum -= values[i - period]
-    result[i] = sum
+    out[i] = sum
   }
-  return result
+  return out
 }
 
 export const simpleMovingAverage = (values: Value[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  let sum = 0
-  let count = 0
+  const out: Value[] = new Array(values.length).fill(undefined)
+  let sum = 0, count = 0
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
-    if (value === undefined) {
-      sum = 0
-      count = 0
-      continue
-    }
-    sum += value
-    count++
+    const v = values[i]
+    if (v === undefined) { sum = 0; count = 0; continue }
+    sum += v; count++
     if (count > period) {
-      const outgoing = values[i - period]
-      if (outgoing === undefined) {
-        sum = value
-        count = 1
-        continue
-      }
-      sum -= outgoing
-      count--
+      const old = values[i - period]
+      if (old === undefined) { sum = v; count = 1; continue }
+      sum -= old; count--
     }
-    if (count === period) result[i] = sum / period
+    if (count === period) out[i] = sum / period
   }
-  return result
+  return out
 }
 
 export const wilderAverage = (values: number[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  if (values.length < period) return result
+  const out: Value[] = new Array(values.length).fill(undefined)
+  if (values.length < period) return out
   let sum = 0
   for (let i = 0; i < period; i++) sum += values[i]
-  let average = sum / period
-  result[period - 1] = average
+  let avg = sum / period
+  out[period - 1] = avg
   for (let i = period; i < values.length; i++) {
-    average = (average * (period - 1) + values[i]) / period
-    result[i] = average
+    avg = (avg * (period - 1) + values[i]) / period
+    out[i] = avg
   }
-  return result
+  return out
 }
 
-export const trueRange = (dataList: KLineData[]): number[] => dataList.map((bar, index) => {
-  if (index === 0) return bar.high - bar.low
-  const previousClose = dataList[index - 1].close
-  return Math.max(
-    bar.high - bar.low,
-    Math.abs(bar.high - previousClose),
-    Math.abs(bar.low - previousClose)
-  )
+export const trueRange = (dataList: KLineData[]): number[] => dataList.map((b, i) => {
+  if (i === 0) return b.high - b.low
+  const pc = dataList[i - 1].close
+  return Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc))
 })
 
 export const atrSeries = (dataList: KLineData[], period: number): Value[] =>
   wilderAverage(trueRange(dataList), period)
 
-export const optionalEma =(values: Value[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
+export const optionalEma = (values: Value[], period: number): Value[] => {
+  const out: Value[] = new Array(values.length).fill(undefined)
   const alpha = 2 / (period + 1)
-  let seed = 0
-  let count = 0
-  let ema: Value
+  let seed = 0, count = 0, ema: Value
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
-    if (value === undefined) {
-      seed = 0
-      count = 0
-      ema = undefined
-      continue
-    }
+    const v = values[i]
+    if (v === undefined) { seed = 0; count = 0; ema = undefined; continue }
     if (ema === undefined) {
-      seed += value
-      count++
-      if (count === period) {
-        ema = seed / period
-        result[i] = ema
-      }
+      seed += v; count++
+      if (count === period) { ema = seed / period; out[i] = ema }
       continue
     }
-    ema += alpha * (value - ema)
-    result[i] = ema
+    ema += alpha * (v - ema)
+    out[i] = ema
   }
-  return result
+  return out
 }
 
-/** Sliding-window population standard deviation (Welford-style, mirrors BBW). */
 export const rollingStdDev = (values: number[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  let mean = 0
-  let squaredDeviation = 0
+  const out: Value[] = new Array(values.length).fill(undefined)
+  let mean = 0, sq = 0
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
+    const v = values[i]
     if (i < period) {
-      const delta = value - mean
-      mean += delta / (i + 1)
-      squaredDeviation += delta * (value - mean)
+      const d = v - mean
+      mean += d / (i + 1)
+      sq += d * (v - mean)
     } else {
-      const outgoing = values[i - period]
-      const nextMean = mean + (value - outgoing) / period
-      squaredDeviation += (value - outgoing) * (value - nextMean + outgoing - mean)
-      mean = nextMean
+      const old = values[i - period]
+      const next = mean + (v - old) / period
+      sq += (v - old) * (v - next + old - mean)
+      mean = next
     }
-    if (i >= period - 1) result[i] = Math.sqrt(Math.max(0, squaredDeviation / period))
+    if (i >= period - 1) out[i] = Math.sqrt(Math.max(0, sq / period))
   }
-  return result
+  return out
 }
 
 export const rollingExtrema = (values: number[], period: number, mode: 'min' | 'max', asIndex = false): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  const deque: number[] = []
+  const out: Value[] = new Array(values.length).fill(undefined)
+  const dq: number[] = []
   let head = 0
   for (let i = 0; i < values.length; i++) {
-    while (deque.length > head && deque[head] <= i - period) head++
-    while (deque.length > head) {
-      const last = deque[deque.length - 1]
-      const remove = mode === 'max' ? values[last] <= values[i] : values[last] >= values[i]
-      if (!remove) break
-      deque.pop()
+    while (dq.length > head && dq[head] <= i - period) head++
+    while (dq.length > head) {
+      const last = dq[dq.length - 1]
+      if (mode === 'max' ? values[last] > values[i] : values[last] < values[i]) break
+      dq.pop()
     }
-    deque.push(i)
-    if (i >= period - 1) result[i] = asIndex ? deque[head] : values[deque[head]]
+    dq.push(i)
+    if (i >= period - 1) out[i] = asIndex ? dq[head] : values[dq[head]]
   }
-  return result
+  return out
 }
 
-/** Percentage rate of change over `period` bars. */
-export const rateOfChange = (values: Value[], period: number): Value[] => values.map((value, index) => {
-  const previous = values[index - period]
-  return value === undefined || previous === undefined || previous === 0
-    ? undefined
-    : (value - previous) / previous * 100
+export const rateOfChange = (values: Value[], period: number): Value[] => values.map((v, i) => {
+  const prev = values[i - period]
+  return v === undefined || prev === undefined || prev === 0 ? undefined : (v - prev) / prev * 100
 })
 
-/** O(n) linearly weighted moving average. */
 export const weightedMovingAverage = (values: Value[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  const denominator = period * (period + 1) / 2
-  let simpleSum = 0
-  let weightedSum = 0
-  let validCount = 0
-
+  const out: Value[] = new Array(values.length).fill(undefined)
+  const denom = period * (period + 1) / 2
+  let sSum = 0, wSum = 0, count = 0
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
-    if (value === undefined) {
-      simpleSum = 0
-      weightedSum = 0
-      validCount = 0
+    const v = values[i]
+    if (v === undefined) { sSum = 0; wSum = 0; count = 0; continue }
+    if (count < period) {
+      count++; sSum += v; wSum += count * v
+      if (count === period) out[i] = wSum / denom
       continue
     }
-
-    if (validCount < period) {
-      validCount++
-      simpleSum += value
-      weightedSum += validCount * value
-      if (validCount === period) result[i] = weightedSum / denominator
-      continue
-    }
-
-    const outgoing = values[i - period]
-    if (outgoing === undefined) {
-      simpleSum = value
-      weightedSum = value
-      validCount = 1
-      continue
-    }
-    weightedSum = weightedSum - simpleSum + period * value
-    simpleSum += value - outgoing
-    result[i] = weightedSum / denominator
+    const old = values[i - period]
+    if (old === undefined) { sSum = v; wSum = v; count = 1; continue }
+    wSum = wSum - sSum + period * v
+    sSum += v - old
+    out[i] = wSum / denom
   }
-  return result
+  return out
 }
 
 export interface RegressionFit { value?: number, slope?: number }
 
-/**
- * Least-squares regression over a sliding window with x = 0 at the oldest
- * bar; `value` is the fit at the newest bar (LSMA) and `slope` its slope.
- * O(1) per bar: when the window slides, every retained x drops by one, so
- * the sliding Σxy is T − (Σy − y_oldest) + (period−1)·y_new.
- */
 export const rollingLeastSquares = (values: number[], period: number): RegressionFit[] => {
-  const result: RegressionFit[] = values.map(() => ({}))
+  const out: RegressionFit[] = values.map(() => ({}))
   if (period === 1) return values.map(value => ({ value, slope: 0 }))
-  const countX = period * (period - 1) / 2
-  const countX2 = (period - 1) * period * (2 * period - 1) / 6
-  const denominator = period * countX2 - countX * countX
-  if (denominator === 0) return result
-  let sumY = 0
-  let sumXY = 0
+  const cx = period * (period - 1) / 2
+  const cx2 = (period - 1) * period * (2 * period - 1) / 6
+  const denom = period * cx2 - cx * cx
+  if (denom === 0) return out
+  let sumY = 0, sumXY = 0
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
-    if (i < period) {
-      sumY += value
-      sumXY += i * value
-    } else {
-      const outgoing = values[i - period]
-      sumXY = sumXY - (sumY - outgoing) + (period - 1) * value
-      sumY = sumY - outgoing + value
+    const v = values[i]
+    if (i < period) { sumY += v; sumXY += i * v }
+    else {
+      const old = values[i - period]
+      sumXY = sumXY - (sumY - old) + (period - 1) * v
+      sumY = sumY - old + v
     }
     if (i >= period - 1) {
-      const slope = (period * sumXY - countX * sumY) / denominator
-      const intercept = (sumY - slope * countX) / period
-      result[i] = { value: intercept + slope * (period - 1), slope }
+      const slope = (period * sumXY - cx * sumY) / denom
+      out[i] = { value: (sumY - slope * cx) / period + slope * (period - 1), slope }
     }
   }
-  return result
+  return out
 }
 
-/** Wilder-smoothed relative strength index over `period` bars (gap-free input). */
 export const rsiSeries = (values: number[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  if (values.length <= period) return result
-  let averageGain = 0
-  let averageLoss = 0
+  const out: Value[] = new Array(values.length).fill(undefined)
+  if (values.length <= period) return out
+  let gain = 0, loss = 0
   for (let i = 1; i <= period; i++) {
-    const change = values[i] - values[i - 1]
-    averageGain += Math.max(change, 0)
-    averageLoss += Math.max(-change, 0)
+    const ch = values[i] - values[i - 1]
+    gain += Math.max(ch, 0); loss += Math.max(-ch, 0)
   }
-  averageGain /= period
-  averageLoss /= period
-  const compute = (): number => averageLoss === 0
-    ? (averageGain === 0 ? 50 : 100)
-    : 100 - 100 / (1 + averageGain / averageLoss)
-  result[period] = compute()
+  gain /= period; loss /= period
+  const calc = () => loss === 0 ? (gain === 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss)
+  out[period] = calc()
   for (let i = period + 1; i < values.length; i++) {
-    const change = values[i] - values[i - 1]
-    averageGain = (averageGain * (period - 1) + Math.max(change, 0)) / period
-    averageLoss = (averageLoss * (period - 1) + Math.max(-change, 0)) / period
-    result[i] = compute()
+    const ch = values[i] - values[i - 1]
+    gain = (gain * (period - 1) + Math.max(ch, 0)) / period
+    loss = (loss * (period - 1) + Math.max(-ch, 0)) / period
+    out[i] = calc()
   }
-  return result
+  return out
 }
 
-/** Root mean square over a sliding window (no de-meaning). */
 export const rollingRms = (values: Value[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  let sum = 0
-  let count = 0
+  const out: Value[] = new Array(values.length).fill(undefined)
+  let sum = 0, count = 0
   for (let i = 0; i < values.length; i++) {
-    const value = values[i]
-    if (value === undefined) {
-      sum = 0
-      count = 0
-      continue
-    }
-    const square = value * value
-    sum += square
-    count++
+    const v = values[i]
+    if (v === undefined) { sum = 0; count = 0; continue }
+    const sq = v * v
+    sum += sq; count++
     if (count > period) {
-      const outgoing = values[i - period]
-      if (outgoing === undefined) {
-        sum = square
-        count = 1
-        continue
-      }
-      sum -= outgoing * outgoing
-      count--
+      const old = values[i - period]
+      if (old === undefined) { sum = sq; count = 1; continue }
+      sum -= old * old; count--
     }
-    if (count === period) result[i] = Math.sqrt(sum / period)
+    if (count === period) out[i] = Math.sqrt(sum / period)
   }
-  return result
+  return out
 }
 
-/** Percentage of the trailing `period` window at or below the current value;
- * undefined until the full lookback holds data. */
 export const percentRank = (values: Value[], period: number): Value[] => {
-  const result: Value[] = new Array(values.length).fill(undefined)
-  let first = -1
-  for (let i = 0; i < values.length; i++) {
-    if (values[i] !== undefined) {
-      first = i
-      break
-    }
-  }
-  if (first === -1) return result
+  const out: Value[] = new Array(values.length).fill(undefined)
+  const first = values.findIndex(v => v !== undefined)
+  if (first === -1) return out
   for (let i = first + period; i < values.length; i++) {
-    const value = values[i]!
+    const v = values[i]!
     let count = 0
-    for (let k = i - period; k < i; k++) {
-      if (values[k]! <= value) count++
-    }
-    result[i] = count / period * 100
+    for (let k = i - period; k < i; k++) if (values[k]! <= v) count++
+    out[i] = count / period * 100
   }
-  return result
+  return out
 }
 
-/** Rolling high or low over a trailing time window; timestamps must ascend. */
 export const rollingTimeExtrema = (dataList: KLineData[], windowMs: number, mode: 'high' | 'low'): Value[] => {
-  const result: Value[] = new Array(dataList.length).fill(undefined)
-  const deque: number[] = []
+  const out: Value[] = new Array(dataList.length).fill(undefined)
+  const dq: number[] = []
   let head = 0
   for (let i = 0; i < dataList.length; i++) {
     const cutoff = dataList[i].timestamp - windowMs
-    while (deque.length > head && dataList[deque[head]].timestamp <= cutoff) head++
-    while (deque.length > head) {
-      const last = deque[deque.length - 1]
-      const remove = mode === 'high' ? dataList[last].high <= dataList[i].high : dataList[last].low >= dataList[i].low
-      if (!remove) break
-      deque.pop()
+    while (dq.length > head && dataList[dq[head]].timestamp <= cutoff) head++
+    while (dq.length > head) {
+      const last = dq[dq.length - 1]
+      if (mode === 'high' ? dataList[last].high > dataList[i].high : dataList[last].low < dataList[i].low) break
+      dq.pop()
     }
-    deque.push(i)
-    result[i] = mode === 'high' ? dataList[deque[head]].high : dataList[deque[head]].low
+    dq.push(i)
+    out[i] = mode === 'high' ? dataList[dq[head]].high : dataList[dq[head]].low
   }
-  return result
+  return out
 }
 
-/** Filled screen-space triangle; direction 1 points up, -1 points down. */
-export const fillTriangle = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  direction: 1 | -1,
-  size = 5
-): void => {
+export const fillTriangle = (ctx: CanvasRenderingContext2D, x: number, y: number, dir: 1 | -1, size = 5): void => {
   ctx.beginPath()
-  ctx.moveTo(x, y - direction * size)
-  ctx.lineTo(x - size, y + direction * size)
-  ctx.lineTo(x + size, y + direction * size)
+  ctx.moveTo(x, y - dir * size)
+  ctx.lineTo(x - size, y + dir * size)
+  ctx.lineTo(x + size, y + dir * size)
   ctx.closePath()
   ctx.fill()
 }

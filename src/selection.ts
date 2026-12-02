@@ -1,12 +1,10 @@
 import type { ChartSelection, ChartSelectionErrorCode, ChartSelectionRequest } from './types'
 
-/** Validate JavaScript callers before changing the chart or superseding another caller. */
 export function isSelectionRequest (value: unknown): value is ChartSelectionRequest {
   if (!value || typeof value !== 'object') return false
   const { symbol, period } = value as ChartSelectionRequest
   if (symbol === undefined && period === undefined) return false
-  if (symbol !== undefined && !(typeof symbol === 'string' ? symbol.trim().length > 0 :
-    symbol && typeof symbol.ticker === 'string' && symbol.ticker.trim().length > 0)) return false
+  if (symbol !== undefined && !(typeof symbol === 'string' ? symbol.trim().length > 0 : symbol && typeof symbol.ticker === 'string' && symbol.ticker.trim().length > 0)) return false
   if (period !== undefined && (!period || !Number.isInteger(period.multiplier) || period.multiplier <= 0 ||
     !['second', 'minute', 'hour', 'day', 'week', 'month', 'year'].includes(period.timespan) ||
     typeof period.text !== 'string' || !period.text.trim())) return false
@@ -22,86 +20,51 @@ const messages: Record<ChartSelectionErrorCode, string> = {
   disposed: 'The chart was disposed'
 }
 
-/** Failure of setSelection. Inspect code for control flow and cause for the original failure or abort reason. */
 export class ChartSelectionError extends Error {
   readonly code: ChartSelectionErrorCode
   readonly cause?: unknown
-
   constructor (code: ChartSelectionErrorCode, cause?: unknown) {
-    super(messages[code])
-    this.name = 'ChartSelectionError'
-    this.code = code
-    this.cause = cause
+    super(messages[code]); this.name = 'ChartSelectionError'; this.code = code; this.cause = cause
   }
 }
 
 interface SelectionOperation {
-  promise: Promise<ChartSelection>
-  resolve: (selection: ChartSelection) => void
-  reject: (error: ChartSelectionError) => void
-  release: () => void
-  activated: boolean
-  requestId?: number
+  promise: Promise<ChartSelection>; resolve: (s: ChartSelection) => void; reject: (e: ChartSelectionError) => void
+  release: () => void; activated: boolean; requestId?: number
 }
 
-/** One explicit selection intent, bound to the current main-history request after its symbol resolves. */
 export class SelectionRequests {
   private pending: SelectionOperation | null = null
-
   constructor (private onResolving: (resolving: boolean) => void) {}
 
   begin (signal?: AbortSignal): SelectionOperation {
-    let resolve!: SelectionOperation['resolve']
-    let reject!: SelectionOperation['reject']
-    const promise = new Promise<ChartSelection>((yes, no) => { resolve = yes; reject = no })
-    const operation: SelectionOperation = { promise, resolve, reject, release: () => {}, activated: false }
-    // An already aborted caller must not supersede another caller's work.
-    if (signal?.aborted) {
-      reject(new ChartSelectionError('aborted', signal.reason))
-      return operation
-    }
+    let resolve!: SelectionOperation['resolve'], reject!: SelectionOperation['reject']
+    const promise = new Promise<ChartSelection>((y, n) => { resolve = y; reject = n })
+    const op: SelectionOperation = { promise, resolve, reject, release: () => {}, activated: false }
+    if (signal?.aborted) { reject(new ChartSelectionError('aborted', signal.reason)); return op }
     this.cancel('superseded')
-    this.pending = operation
+    this.pending = op
     if (signal) {
-      const abort = (): void => { this.fail(operation, new ChartSelectionError('aborted', signal.reason)) }
+      const abort = () => this.fail(op, new ChartSelectionError('aborted', signal.reason))
       signal.addEventListener('abort', abort, { once: true })
-      operation.release = () => { signal.removeEventListener('abort', abort) }
+      op.release = () => signal.removeEventListener('abort', abort)
     }
     this.onResolving(true)
-    return operation
+    return op
   }
 
-  current (operation: SelectionOperation): boolean { return this.pending === operation }
-
-  activate (operation: SelectionOperation): void {
-    if (!this.current(operation)) return
-    operation.activated = true
-    this.onResolving(false)
+  current (op: SelectionOperation) { return this.pending === op }
+  activate (op: SelectionOperation) { if (this.current(op)) { op.activated = true; this.onResolving(false) } }
+  bind (requestId: number) { if (this.pending?.activated) this.pending.requestId = requestId }
+  complete (requestId: number, selection: ChartSelection, error?: ChartSelectionError) {
+    const op = this.pending
+    if (op?.activated && op.requestId === requestId && !selection.loading) this.finish(op, selection, error)
   }
+  fail (op: SelectionOperation, error: ChartSelectionError) { if (this.current(op)) this.finish(op, undefined, error) }
+  cancel (code: 'superseded' | 'disposed') { if (this.pending) this.fail(this.pending, new ChartSelectionError(code)) }
 
-  bind (requestId: number): void {
-    if (this.pending?.activated) this.pending.requestId = requestId
-  }
-
-  complete (requestId: number, selection: ChartSelection, error?: ChartSelectionError): void {
-    const operation = this.pending
-    if (!operation?.activated || operation.requestId !== requestId || selection.loading) return
-    this.finish(operation, selection, error)
-  }
-
-  fail (operation: SelectionOperation, error: ChartSelectionError): void {
-    if (this.current(operation)) this.finish(operation, undefined, error)
-  }
-
-  cancel (code: 'superseded' | 'disposed'): void {
-    if (this.pending) this.fail(this.pending, new ChartSelectionError(code))
-  }
-
-  private finish (operation: SelectionOperation, selection?: ChartSelection, error?: ChartSelectionError): void {
-    this.pending = null
-    operation.release()
-    this.onResolving(false)
-    if (error) operation.reject(error)
-    else operation.resolve(selection!)
+  private finish (op: SelectionOperation, selection?: ChartSelection, error?: ChartSelectionError) {
+    this.pending = null; op.release(); this.onResolving(false)
+    if (error) op.reject(error); else op.resolve(selection!)
   }
 }

@@ -1,17 +1,3 @@
-/**
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
-
- * http://www.apache.org/licenses/LICENSE-2.0
-
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 export interface IndicatorParamConfig {
   paramNameKey: string
   precision: number
@@ -23,563 +9,118 @@ export interface IndicatorParamConfig {
   options?: string[]
 }
 
-// Auto chart patterns: the reference documents these inputs but not their defaults.
-const percentInput = (paramNameKey: string, value: number): IndicatorParamConfig =>
-  ({ paramNameKey, precision: 2, min: 0, default: value })
-const IN_PROGRESS: IndicatorParamConfig = { paramNameKey: 'pattern_in_progress', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_off', 'pattern_on'] }
-const PATTERN_DISPLAY: IndicatorParamConfig[] = [
-  { paramNameKey: 'pattern_show', precision: 0, min: 0, max: 3, default: 0, options: ['pattern_show_all', 'pattern_show_awaiting_reached', 'pattern_show_awaiting', 'pattern_show_last_awaiting'] },
-  { paramNameKey: 'pattern_targets', precision: 0, min: 0, max: 3, default: 0, options: ['pattern_show_all', 'pattern_show_awaiting', 'pattern_show_awaiting_reached', 'pattern_targets_none'] },
-  IN_PROGRESS
+const int = (paramNameKey: string, def?: number, min = 1, max?: number): IndicatorParamConfig =>
+  ({ paramNameKey, precision: 0, min, ...(max !== undefined ? { max } : {}), ...(def !== undefined ? { default: def } : {}) })
+const dec = (paramNameKey: string, def?: number, min = 0.01, max?: number, optional?: boolean): IndicatorParamConfig =>
+  ({ paramNameKey, precision: 2, min, ...(max !== undefined ? { max } : {}), ...(def !== undefined ? { default: def } : {}), ...(optional ? { optional: true } : {}) })
+const sel = (paramNameKey: string, options: string[], def = 0): IndicatorParamConfig =>
+  ({ paramNameKey, precision: 0, min: 0, max: options.length - 1, default: def, options })
+const pct = (k: string, v: number) => dec(k, v, 0)
+const per = (def: number, min = 1) => [int('period', def, min)]
+const fastSlow = (f: number, s: number, sig?: number) =>
+  [int('fast_period', f), int('slow_period', s), ...(sig !== undefined ? [int('signal_period', sig)] : [])]
+const lines = (defs: number[], total = 5): IndicatorParamConfig[] =>
+  Array.from({ length: total }, (_, i) => ({
+    paramNameKey: `line_${i + 1}_period`, precision: 0, min: 1,
+    ...(defs[i] !== undefined ? { default: defs[i] } : { optional: true }),
+    styleKey: `lines[${i}].color`
+  }))
+const empty = (keys: string): Record<string, IndicatorParamConfig[]> =>
+  Object.fromEntries(keys.split(' ').map(k => [k, []]))
+
+const ON_OFF = ['pattern_off', 'pattern_on']
+const IN_PROG = sel('pattern_in_progress', ON_OFF)
+const PAT_DISP = [
+  sel('pattern_show', ['pattern_show_all', 'pattern_show_awaiting_reached', 'pattern_show_awaiting', 'pattern_show_last_awaiting']),
+  sel('pattern_targets', ['pattern_show_all', 'pattern_show_awaiting', 'pattern_show_awaiting_reached', 'pattern_targets_none']),
+  IN_PROG
 ]
-// Last in every list: saved layouts store params by position.
-const FAILED: IndicatorParamConfig = { paramNameKey: 'pattern_failed', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_failed_show', 'pattern_failed_hide'] }
-const DOUBLE_INPUTS = [
-  ...PATTERN_DISPLAY,
-  percentInput('pattern_trend_height', 50),
-  { paramNameKey: 'pattern_second_extreme', precision: 0, min: 0, max: 2, default: 0, options: ['pattern_second_both', 'pattern_second_higher', 'pattern_second_lower'] },
-  percentInput('pattern_deviation', 10),
-  FAILED
+const FAILED = sel('pattern_failed', ['pattern_failed_show', 'pattern_failed_hide'])
+const pat = (...mid: IndicatorParamConfig[]) => [...PAT_DISP, ...mid, FAILED]
+const DOUBLE = pat(pct('pattern_trend_height', 50), sel('pattern_second_extreme', ['pattern_second_both', 'pattern_second_higher', 'pattern_second_lower']), pct('pattern_deviation', 10))
+const TRIPLE = pat(pct('pattern_trend_height', 50), pct('pattern_extremes', 10), pct('pattern_intermediate', 25))
+const HS = pat(pct('pattern_trend_height', 50))
+const FLAG = pat(pct('pattern_deviation', 25), pct('pattern_max_rollback', 50))
+const PENNANT = pat(pct('pattern_max_rollback', 50))
+const WEDGE = pat(pct('pattern_width_ratio', 30))
+const CUP = pat(pct('pattern_deviation', 10), pct('pattern_handle_rollback', 33), pct('pattern_cup_rollback', 0))
+const CROSS = lines([9, 21], 2)
+const VOL_PROF = (w: number): IndicatorParamConfig[] => [
+  int('row_count', 24, 1, 200), int('value_area_percent', 70, 1, 100), int('width_percent', w, 1, 100),
+  sel('profile_volume_mode', ['profile_total', 'profile_up_down']),
+  sel('profile_show_poc', ON_OFF, 1), sel('profile_show_va', ON_OFF, 1), sel('profile_extend', ON_OFF, 0)
 ]
-const TRIPLE_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_trend_height', 50), percentInput('pattern_extremes', 10), percentInput('pattern_intermediate', 25), FAILED]
-const HS_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_trend_height', 50), FAILED]
-const FLAG_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_deviation', 25), percentInput('pattern_max_rollback', 50), FAILED]
-const PENNANT_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_max_rollback', 50), FAILED]
-const WEDGE_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_width_ratio', 30), FAILED]
-const TRIANGLE_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_deviation', 20), FAILED]
-const RECTANGLE_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_deviation', 10), FAILED]
-const CUP_INPUTS = [...PATTERN_DISPLAY, percentInput('pattern_deviation', 10), percentInput('pattern_handle_rollback', 33), percentInput('pattern_cup_rollback', 0), FAILED]
 
 const data: Record<string, IndicatorParamConfig[]> = {
-  CPALL: [...PATTERN_DISPLAY, FAILED],
-  CPBFLAG: FLAG_INPUTS,
-  CPBRFLAG: FLAG_INPUTS,
-  CPBPEN: PENNANT_INPUTS,
-  CPBRPEN: PENNANT_INPUTS,
-  CPDT: DOUBLE_INPUTS,
-  CPDB: DOUBLE_INPUTS,
-  CPTT: TRIPLE_INPUTS,
-  CPTB: TRIPLE_INPUTS,
-  CPHS: HS_INPUTS,
-  CPIHS: HS_INPUTS,
-  CPRW: WEDGE_INPUTS,
-  CPFW: WEDGE_INPUTS,
-  CPTRI: TRIANGLE_INPUTS,
-  CPRECT: RECTANGLE_INPUTS,
-  CPCUP: CUP_INPUTS,
-  CPICUP: CUP_INPUTS,
-  CPEW: [
-    { paramNameKey: 'pattern_invert', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_off', 'pattern_on'] },
-    { paramNameKey: 'pattern_length_type', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_length_absolute', 'pattern_length_percent'] },
-    IN_PROGRESS
-  ],
-  ADL: [],
-  ALLIGATOR: [
-    { paramNameKey: 'jaw_period', precision: 0, min: 1, default: 13 },
-    { paramNameKey: 'jaw_shift', precision: 0, min: 0, default: 8 },
-    { paramNameKey: 'teeth_period', precision: 0, min: 1, default: 8 },
-    { paramNameKey: 'teeth_shift', precision: 0, min: 0, default: 5 },
-    { paramNameKey: 'lips_period', precision: 0, min: 1, default: 5 },
-    { paramNameKey: 'lips_shift', precision: 0, min: 0, default: 3 }
-  ],
-  AROON: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  CMF: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  CHAIKIN: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 10 }
-  ],
-  DEMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ],
-  ENV: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'deviation_percent', precision: 2, min: 0.01, default: 10 }
-  ],
-  EFI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 13 }
-  ],
-  MFI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  LRC: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 100 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 }
-  ],
-  KAMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 2 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 30 }
-  ],
-  CE: [
-    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 22 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 3 }
-  ],
-  CHOP: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 14 }
-  ],
-  FISHER: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ],
-  BBW: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 },
-    { paramNameKey: 'lookback_period', precision: 0, min: 1, default: 125 }
-  ],
-  BBB: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 1, default: 2 }
-  ],
-  STDDEV: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  TYP: [],
-  MED: [],
-  PPO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 26 }
-  ],
-  VO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 10 }
-  ],
-  MACROSS: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 9, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 21, styleKey: 'lines[1].color' }
-  ],
-  MAEMACROSS: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 9, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 21, styleKey: 'lines[1].color' }
-  ],
-  EMACROSS: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 9, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 21, styleKey: 'lines[1].color' }
-  ],
-  DPO: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 21 }
-  ],
-  COPPOCK: [
-    { paramNameKey: 'roc_length_1', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'roc_length_2', precision: 0, min: 1, default: 11 },
-    { paramNameKey: 'wma_period', precision: 0, min: 1, default: 10 }
-  ],
-  KVO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 34 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 55 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 13 }
-  ],
-  KST: [
-    { paramNameKey: 'roc_1_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'roc_2_period', precision: 0, min: 1, default: 15 },
-    { paramNameKey: 'roc_3_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'roc_4_period', precision: 0, min: 1, default: 30 },
-    { paramNameKey: 'smoothing_1_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'smoothing_2_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'smoothing_3_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'smoothing_4_period', precision: 0, min: 1, default: 15 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
-  ],
-  MCGINLEY: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  ALMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 },
-    { paramNameKey: 'offset', precision: 2, min: 0, max: 1, default: 0.85 },
-    { paramNameKey: 'sigma', precision: 2, min: 0.01, default: 6 }
-  ],
-  LSMA: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 25 }
-  ],
-  LRSLOPE: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 25 }
-  ],
-  ZIGZAG: [
-    { paramNameKey: 'pivot_legs', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'deviation_percent', precision: 2, min: 0.01, default: 5 }
-  ],
-  FRACTAL: [
-    { paramNameKey: 'bars_per_side', precision: 0, min: 1, default: 2 }
-  ],
-  W52: [
-    { paramNameKey: 'weeks', precision: 0, min: 1, default: 52 }
-  ],
-  CHAVOL: [
-    { paramNameKey: 'ema_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'lookback_period', precision: 0, min: 1, default: 10 }
-  ],
-  RVI: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 10 },
-    { paramNameKey: 'smoothing_period', precision: 0, min: 1, default: 14 }
-  ],
-  C2C: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 10 },
-    { paramNameKey: 'bars_per_year', precision: 0, min: 1, default: 252 }
-  ],
-  C2CZT: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 10 },
-    { paramNameKey: 'bars_per_year', precision: 0, min: 1, default: 252 }
-  ],
-  VOHLC: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'bars_per_year', precision: 0, min: 1, default: 252 }
-  ],
-  UI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  VSTOP: [
-    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 2 }
-  ],
-  CKS: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'offset', precision: 0, min: 1, default: 9 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 1 }
-  ],
-  CMO: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 20 }
-  ],
-  CRSI: [
-    { paramNameKey: 'rsi_period', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'streak_period', precision: 0, min: 1, default: 2 },
-    { paramNameKey: 'percentrank_period', precision: 0, min: 1, default: 100 }
-  ],
-  SMI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'smoothing_period', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 5 }
-  ],
-  MASS: [
-    { paramNameKey: 'ema_period', precision: 0, min: 1, default: 9 },
-    { paramNameKey: 'sum_period', precision: 0, min: 1, default: 25 }
-  ],
-  SMIE: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 13 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 25 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 5 }
-  ],
-  RVGI: [],
-  ABB: [],
-  ABBR: [],
-  DCC: [],
-  DOJI: [],
-  DSB: [],
-  DSBR: [],
-  DTSG: [],
-  DFDJ: [],
-  ENGB: [],
-  ENGBR: [],
-  EDJS: [],
-  EVST: [],
-  FTM3: [],
-  FWIN: [],
-  GRDJ: [],
-  HAMR: [],
-  HGMR: [],
-  HRMB: [],
-  HRMBR: [],
-  HRXB: [],
-  HRXBR: [],
-  IVHM: [],
-  KIKB: [],
-  KIKBR: [],
-  LLS: [],
-  LUS: [],
-  MZBW: [],
-  MZBB: [],
-  MDJS: [],
-  MOST: [],
-  ONNK: [],
-  PIER: [],
-  RTM3: [],
-  RWIN: [],
-  SHST: [],
-  SPTW: [],
-  SPTB: [],
-  TBC: [],
-  TWS: [],
-  TJSTB: [],
-  TJSTBR: [],
-  TWB: [],
-  TWT: [],
-  UTSG: [],
-  VRVP: [
-    { paramNameKey: 'row_count', precision: 0, min: 1, max: 200, default: 24 },
-    { paramNameKey: 'value_area_percent', precision: 0, min: 1, max: 100, default: 70 },
-    { paramNameKey: 'width_percent', precision: 0, min: 1, max: 100, default: 30 },
-    { paramNameKey: 'profile_volume_mode', precision: 0, min: 0, max: 1, default: 0, options: ['profile_total', 'profile_up_down'] },
-    { paramNameKey: 'profile_show_poc', precision: 0, min: 0, max: 1, default: 1, options: ['pattern_off', 'pattern_on'] },
-    { paramNameKey: 'profile_show_va', precision: 0, min: 0, max: 1, default: 1, options: ['pattern_off', 'pattern_on'] },
-    { paramNameKey: 'profile_extend', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_off', 'pattern_on'] }
-  ],
-  SVP: [
-    { paramNameKey: 'row_count', precision: 0, min: 1, max: 200, default: 24 },
-    { paramNameKey: 'value_area_percent', precision: 0, min: 1, max: 100, default: 70 },
-    { paramNameKey: 'width_percent', precision: 0, min: 1, max: 100, default: 70 },
-    { paramNameKey: 'profile_volume_mode', precision: 0, min: 0, max: 1, default: 0, options: ['profile_total', 'profile_up_down'] },
-    { paramNameKey: 'profile_show_poc', precision: 0, min: 0, max: 1, default: 1, options: ['pattern_off', 'pattern_on'] },
-    { paramNameKey: 'profile_show_va', precision: 0, min: 0, max: 1, default: 1, options: ['pattern_off', 'pattern_on'] },
-    { paramNameKey: 'profile_extend', precision: 0, min: 0, max: 1, default: 0, options: ['pattern_off', 'pattern_on'] }
-  ],
-  HV: [
-    { paramNameKey: 'period', precision: 0, min: 2, default: 20 }
-  ],
-  PIVOT: [],
-  STOCH: [
-    { paramNameKey: 'stochastic_period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'k_smoothing', precision: 0, min: 1, default: 1 },
-    { paramNameKey: 'd_smoothing', precision: 0, min: 1, default: 3 }
-  ],
-  TEMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ],
-  TSI: [
-    { paramNameKey: 'long_period', precision: 0, min: 1, default: 25 },
-    { paramNameKey: 'short_period', precision: 0, min: 1, default: 13 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 13 }
-  ],
-  UO: [
-    { paramNameKey: 'short_period', precision: 0, min: 1, default: 7 },
-    { paramNameKey: 'middle_period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'long_period', precision: 0, min: 1, default: 28 }
-  ],
-  VORTEX: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  ATR: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  AO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 34 }
-  ],
-  BIAS: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 6, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 12, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 24, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, optional: true, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' }
-  ],
-  BOLL: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 1, default: 2 }
-  ],
-  DC: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  BRAR: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 26 }
-  ],
-  BBI: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 6 },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, default: 24 }
-  ],
-  CCI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  CR: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 26 },
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 40 },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, default: 60 }
-  ],
-  DMA: [
-    { paramNameKey: 'short_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'long_period', precision: 0, min: 1, default: 50 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 10 }
-  ],
-  DMI: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'adx_smoothing', precision: 0, min: 1, default: 6 }
-  ],
-  EMV: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
-  ],
-  EMA: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 6, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 12, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 20, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, optional: true, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' }
-  ],
-  HMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ],
-  ICHIMOKU: [
-    { paramNameKey: 'conversion_period', precision: 0, min: 1, default: 9 },
-    { paramNameKey: 'base_period', precision: 0, min: 1, default: 26 },
-    { paramNameKey: 'span_b_period', precision: 0, min: 1, default: 52 },
-    { paramNameKey: 'displacement', precision: 0, min: 1, default: 26 }
-  ],
-  KC: [
-    { paramNameKey: 'ema_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 2 }
-  ],
-  MTM: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 6 }
-  ],
-  MA: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 5, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 10, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 30, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, default: 60, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' },
-  ],
-  MACD: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 26 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
-  ],
-  OBV: [
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 30 }
-  ],
-  PVT: [],
-  PSY: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 6 }
-  ],
-  ROC: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 6 }
-  ],
-  RSI: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 6, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 12, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 24, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, optional: true, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' }
-  ],
-  SMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'weight', precision: 0, min: 1, default: 2 }
-  ],
-  KDJ: [
-    { paramNameKey: 'stochastic_period', precision: 0, min: 1, default: 9 },
-    { paramNameKey: 'k_smoothing', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'd_smoothing', precision: 0, min: 1, default: 3 }
-  ],
-  SAR: [
-    { paramNameKey: 'sar_start', precision: 0, min: 1, default: 2 },
-    { paramNameKey: 'sar_increment', precision: 0, min: 1, default: 2 },
-    { paramNameKey: 'sar_maximum', precision: 0, min: 1, default: 20 }
-  ],
-  STOCHRSI: [
-    { paramNameKey: 'rsi_period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'stochastic_period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'k_smoothing', precision: 0, min: 1, default: 3 },
-    { paramNameKey: 'd_smoothing', precision: 0, min: 1, default: 3 }
-  ],
-  SUPERTREND: [
-    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 3 }
-  ],
-  TRIX: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
-  ],
-  // M5: COMPARE has no adjustable params; it is added via the Compare flow.
-  COMPARE: [],
-  VOL: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 5, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 10, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 20, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, optional: true, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' },
-  ],
-  VWAP: [
-    { paramNameKey: 'anchor_period', precision: 0, min: 0, max: 4, default: 0, options: ['session', 'week', 'month', 'quarter', 'year'] },
-    { paramNameKey: 'band_1_multiplier', precision: 2, min: 0.01, default: 1, optional: true },
-    { paramNameKey: 'band_2_multiplier', precision: 2, min: 0.01, optional: true },
-    { paramNameKey: 'band_3_multiplier', precision: 2, min: 0.01, optional: true }
-  ],
-  VWMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  VR: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 26 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 6 }
-  ],
-  WR: [
-    { paramNameKey: 'line_1_period', precision: 0, min: 1, default: 6, styleKey: 'lines[0].color' },
-    { paramNameKey: 'line_2_period', precision: 0, min: 1, default: 10, styleKey: 'lines[1].color' },
-    { paramNameKey: 'line_3_period', precision: 0, min: 1, default: 14, styleKey: 'lines[2].color' },
-    { paramNameKey: 'line_4_period', precision: 0, min: 1, optional: true, styleKey: 'lines[3].color' },
-    { paramNameKey: 'line_5_period', precision: 0, min: 1, optional: true, styleKey: 'lines[4].color' },
-  ],
-  WMA: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ],
-  GMMA: [],
-  TWAP: [],
-  VWAPBANDS: [
-    { paramNameKey: 'band_1_multiplier', precision: 2, min: 0.01, default: 1 },
-    { paramNameKey: 'band_2_multiplier', precision: 2, min: 0.01, default: 2 }
-  ],
-  PIVOTHL: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 10 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 10 }
-  ],
-  SEB: [
-    { paramNameKey: 'period', precision: 0, min: 3, default: 21 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 2 }
-  ],
-  FVG: [
-    { paramNameKey: 'deviation_percent', precision: 2, min: 0, default: 0 },
-    { paramNameKey: 'period', precision: 0, min: 1, max: 100, default: 30 }
-  ],
-  SQZMOM: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 },
-    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 1.5 }
-  ],
-  RSIDIV: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 },
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 5 }
-  ],
-  BBP: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 13 }
-  ],
-  BOP: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 1 }
-  ],
-  AC: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 34 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 5 }
-  ],
-  BBTREND: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 50 },
-    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 }
-  ],
-  PMO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 35 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 20 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 10 }
-  ],
-  PVO: [
-    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 12 },
-    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 26 },
-    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
-  ],
-  RVOL: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
-  ],
-  ADR: [
-    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
-  ],
-  NVI: [],
-  PVI: []
+  ...empty('ADL TYP MED RVGI PIVOT PVT COMPARE GMMA TWAP NVI PVI ABB ABBR DCC DOJI DSB DSBR DTSG DFDJ ENGB ENGBR EDJS EVST FTM3 FWIN GRDJ HAMR HGMR HRMB HRMBR HRXB HRXBR IVHM KIKB KIKBR LLS LUS MZBW MZBB MDJS MOST ONNK PIER RTM3 RWIN SHST SPTW SPTB TBC TWS TJSTB TJSTBR TWB TWT UTSG'),
+  CPALL: pat(), CPBFLAG: FLAG, CPBRFLAG: FLAG, CPBPEN: PENNANT, CPBRPEN: PENNANT,
+  CPDT: DOUBLE, CPDB: DOUBLE, CPTT: TRIPLE, CPTB: TRIPLE, CPHS: HS, CPIHS: HS,
+  CPRW: WEDGE, CPFW: WEDGE, CPTRI: pat(pct('pattern_deviation', 20)), CPRECT: pat(pct('pattern_deviation', 10)),
+  CPCUP: CUP, CPICUP: CUP,
+  CPEW: [sel('pattern_invert', ON_OFF), sel('pattern_length_type', ['pattern_length_absolute', 'pattern_length_percent']), IN_PROG],
+  ALLIGATOR: [int('jaw_period', 13), int('jaw_shift', 8, 0), int('teeth_period', 8), int('teeth_shift', 5, 0), int('lips_period', 5), int('lips_shift', 3, 0)],
+  AROON: per(14), CMF: per(20), DEMA: per(9), EFI: per(13), MFI: per(14), CHOP: per(14, 2),
+  FISHER: per(9), STDDEV: per(20), DPO: per(21), MCGINLEY: per(14), LSMA: per(25, 2), LRSLOPE: per(25, 2),
+  UI: per(14), CMO: per(20, 2), HV: per(20, 2), TEMA: per(9), VORTEX: per(14), ATR: per(14),
+  DC: per(20), BRAR: per(26), CCI: per(20), HMA: per(9), VWMA: per(20), WMA: per(9),
+  BBP: per(13), BOP: per(1), RVOL: per(20), ADR: per(14),
+  CHAIKIN: fastSlow(3, 10), PPO: fastSlow(12, 26), VO: fastSlow(5, 10), KVO: fastSlow(34, 55, 13),
+  SMIE: fastSlow(13, 25, 5), AO: fastSlow(5, 34), MACD: fastSlow(12, 26, 9), PIVOTHL: fastSlow(10, 10),
+  AC: fastSlow(5, 34, 5), PMO: fastSlow(35, 20, 10), PVO: fastSlow(12, 26, 9),
+  ENV: [int('period', 20), dec('deviation_percent', 10)],
+  LRC: [int('period', 100, 2), dec('standard_deviation', 2)],
+  KAMA: [int('period', 10), int('fast_period', 2), int('slow_period', 30)],
+  CE: [int('atr_period', 22), dec('multiplier', 3)],
+  BBW: [int('period', 20), dec('standard_deviation', 2), int('lookback_period', 125)],
+  BBB: [int('period', 20), dec('standard_deviation', 2, 1)],
+  BOLL: [int('period', 20), dec('standard_deviation', 2, 1)],
+  MACROSS: CROSS, MAEMACROSS: CROSS, EMACROSS: CROSS,
+  COPPOCK: [int('roc_length_1', 14), int('roc_length_2', 11), int('wma_period', 10)],
+  KST: [int('roc_1_period', 10), int('roc_2_period', 15), int('roc_3_period', 20), int('roc_4_period', 30), int('smoothing_1_period', 10), int('smoothing_2_period', 10), int('smoothing_3_period', 10), int('smoothing_4_period', 15), int('signal_period', 9)],
+  ALMA: [int('period', 9), dec('offset', 0.85, 0, 1), dec('sigma', 6)],
+  ZIGZAG: [int('pivot_legs', 12), dec('deviation_percent', 5)],
+  FRACTAL: [int('bars_per_side', 2)], W52: [int('weeks', 52)],
+  CHAVOL: [int('ema_period', 10), int('lookback_period', 10)],
+  RVI: [int('period', 10, 2), int('smoothing_period', 14)],
+  C2C: [int('period', 10, 2), int('bars_per_year', 252)],
+  C2CZT: [int('period', 10, 2), int('bars_per_year', 252)],
+  VOHLC: [int('period', 10), int('bars_per_year', 252)],
+  VSTOP: [int('atr_period', 20), dec('multiplier', 2)],
+  CKS: [int('period', 10), int('offset', 9), dec('multiplier', 1)],
+  CRSI: [int('rsi_period', 3), int('streak_period', 2), int('percentrank_period', 100)],
+  SMI: [int('period', 10), int('smoothing_period', 3), int('signal_period', 5)],
+  MASS: [int('ema_period', 9), int('sum_period', 25)],
+  VRVP: VOL_PROF(30), SVP: VOL_PROF(70),
+  STOCH: [int('stochastic_period', 14), int('k_smoothing', 1), int('d_smoothing', 3)],
+  TSI: [int('long_period', 25), int('short_period', 13), int('signal_period', 13)],
+  UO: [int('short_period', 7), int('middle_period', 14), int('long_period', 28)],
+  BIAS: lines([6, 12, 24]), EMA: lines([6, 12, 20]), MA: lines([5, 10, 30, 60]),
+  RSI: lines([6, 12, 24]), VOL: lines([5, 10, 20]), WR: lines([6, 10, 14]),
+  BBI: [int('line_1_period', 3), int('line_2_period', 6), int('line_3_period', 12), int('line_4_period', 24)],
+  CR: [int('period', 26), int('line_1_period', 10), int('line_2_period', 20), int('line_3_period', 40), int('line_4_period', 60)],
+  DMA: [int('short_period', 10), int('long_period', 50), int('signal_period', 10)],
+  DMI: [int('period', 14), int('adx_smoothing', 6)],
+  EMV: [int('period', 14), int('signal_period', 9)],
+  ICHIMOKU: [int('conversion_period', 9), int('base_period', 26), int('span_b_period', 52), int('displacement', 26)],
+  KC: [int('ema_period', 20), int('atr_period', 10), dec('multiplier', 2)],
+  MTM: [int('period', 12), int('signal_period', 6)],
+  OBV: [int('signal_period', 30)],
+  PSY: [int('period', 12), int('signal_period', 6)],
+  ROC: [int('period', 12), int('signal_period', 6)],
+  SMA: [int('period', 12), int('weight', 2)],
+  KDJ: [int('stochastic_period', 9), int('k_smoothing', 3), int('d_smoothing', 3)],
+  SAR: [int('sar_start', 2), int('sar_increment', 2), int('sar_maximum', 20)],
+  STOCHRSI: [int('rsi_period', 14), int('stochastic_period', 14), int('k_smoothing', 3), int('d_smoothing', 3)],
+  SUPERTREND: [int('atr_period', 10), dec('multiplier', 3)],
+  TRIX: [int('period', 12), int('signal_period', 9)],
+  VWAP: [sel('anchor_period', ['session', 'week', 'month', 'quarter', 'year']), dec('band_1_multiplier', 1, 0.01, undefined, true), dec('band_2_multiplier', undefined, 0.01, undefined, true), dec('band_3_multiplier', undefined, 0.01, undefined, true)],
+  VR: [int('period', 26), int('signal_period', 6)],
+  VWAPBANDS: [dec('band_1_multiplier', 1), dec('band_2_multiplier', 2)],
+  SEB: [int('period', 21, 3), dec('multiplier', 2)],
+  FVG: [dec('deviation_percent', 0, 0), int('period', 30, 1, 100)],
+  SQZMOM: [int('period', 20), dec('standard_deviation', 2), int('atr_period', 20), dec('multiplier', 1.5)],
+  RSIDIV: [int('period', 14), int('fast_period', 5), int('slow_period', 5)],
+  BBTREND: [int('fast_period', 20), int('slow_period', 50), dec('standard_deviation', 2)]
 }
 
 export default data

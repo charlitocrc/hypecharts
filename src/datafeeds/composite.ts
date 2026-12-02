@@ -1,31 +1,8 @@
-/**
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
-
- * http://www.apache.org/licenses/LICENSE-2.0
-
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
-import type {
-  Datafeed, DatafeedConfiguration, DatafeedSubscribeCallback, DatafeedSymbolType, Period,
-  SymbolInfo, SymbolSearchFilters, SymbolSearchResult
-} from '../types'
+import type { Datafeed, DatafeedConfiguration, DatafeedSymbolType, Period, SymbolInfo, SymbolSearchFilters, SymbolSearchResult } from '../types'
 import { parseSymbolName } from '../symbolSelect'
 import type { ConnectionEvent } from '../dataRecovery'
 
-export interface CompositeRoute {
-  feed: Datafeed
-  /** Exchange keys this feed serves, e.g. ['BINANCE']. */
-  exchanges: string[]
-}
-
-/** A composite always provides discovery: its declared methods are non-optional. */
+export interface CompositeRoute { feed: Datafeed; exchanges: string[] }
 export type CompositeDatafeed = Datafeed & {
   addRoute (route: CompositeRoute): void
   destroy (): void
@@ -34,148 +11,70 @@ export type CompositeDatafeed = Datafeed & {
   resolveSymbol (name: string): Promise<SymbolInfo>
 }
 
-/**
- * One feed instance, many venues. Transport calls route by `SymbolInfo.exchange`;
- * search and config aggregate across routes. Exchange switching becomes
- * `setSymbol('OKX:BTC-USDT')` — no chart disposal, no feed swap.
- */
 export function createCompositeDatafeed (routes: CompositeRoute[] = []): CompositeDatafeed {
-  let routeList = routes.slice()
-  const connections = new Map<(event: ConnectionEvent) => void, Array<() => void>>()
-
-  const feedFor = (symbol: SymbolInfo): Datafeed | null => {
-    const exchange = symbol.exchange?.toUpperCase()
-    if (exchange === undefined) {
-      // Unqualified symbols are only meaningful when routing is unambiguous.
-      return routeList.length === 1 ? routeList[0].feed : null
-    }
-    return routeList.find(route => route.exchanges.some(key => key.toUpperCase() === exchange))?.feed ?? null
-  }
-
-  const routedFeed = (symbol: SymbolInfo): Datafeed => {
-    const feed = feedFor(symbol)
-    if (!feed) {
-      throw { code: 'unknown_exchange', name: symbol.exchange ?? symbol.ticker }
-    }
+  const list = routes.slice()
+  const conns = new Map<(e: ConnectionEvent) => void, Array<() => void>>()
+  const findRoute = (ex: string) => list.find(r => r.exchanges.some(k => k.toUpperCase() === ex))
+  const routed = (s: SymbolInfo): Datafeed => {
+    const ex = s.exchange?.toUpperCase()
+    const feed = ex === undefined ? (list.length === 1 ? list[0].feed : null) : (findRoute(ex)?.feed ?? null)
+    if (!feed) throw { code: 'unknown_exchange', name: s.exchange ?? s.ticker }
     return feed
   }
 
   return {
-    addRoute (route: CompositeRoute): void {
-      routeList.push(route)
-      connections.forEach((stops, listener) => { stops.push(route.feed.subscribeConnection?.(listener) ?? (() => {})) })
+    addRoute (route) {
+      list.push(route)
+      conns.forEach((stops, l) => stops.push(route.feed.subscribeConnection?.(l) ?? (() => {})))
     },
-
-    subscribeConnection (listener) {
-      const stops = routeList.map(route => route.feed.subscribeConnection?.(listener) ?? (() => {}))
-      connections.set(listener, stops)
-      return () => { stops.forEach(stop => stop()); connections.delete(listener) }
+    subscribeConnection (l) {
+      const stops = list.map(r => r.feed.subscribeConnection?.(l) ?? (() => {}))
+      conns.set(l, stops)
+      return () => { stops.forEach(s => s()); conns.delete(l) }
     },
-    destroy (): void {
-      connections.forEach(stops => stops.forEach(stop => stop()))
-      connections.clear()
-      routeList.forEach(route => {
-        const feed = route.feed as Datafeed & { destroy?: () => void }
-        feed.destroy?.()
-      })
+    destroy () {
+      conns.forEach(stops => stops.forEach(s => s())); conns.clear()
+      list.forEach(r => (r.feed as Datafeed & { destroy?: () => void }).destroy?.())
     },
-
-    async getHistoryKLineData (symbol: SymbolInfo, period: Period, from: number, to: number) {
-      return routedFeed(symbol).getHistoryKLineData(symbol, period, from, to)
-    },
-
-    subscribe (symbol: SymbolInfo, period: Period, callback: DatafeedSubscribeCallback): void {
-      routedFeed(symbol).subscribe(symbol, period, callback)
-    },
-
-    unsubscribe (symbol: SymbolInfo, period: Period, callback: DatafeedSubscribeCallback): void {
-      routedFeed(symbol).unsubscribe(symbol, period, callback)
-    },
-
-    async config (): Promise<DatafeedConfiguration> {
-      const configs = await Promise.all(routeList.map(async route => {
-        try {
-          return await route.feed.config?.() ?? null
-        } catch (e) {
-          return null
-        }
-      }))
-      const exchanges = new Map<string, DatafeedConfiguration['exchanges'][number]>()
-      const symbolTypes = new Map<string, DatafeedSymbolType>()
-      configs.forEach(config => {
-        config?.exchanges.forEach(exchange => {
-          // First feed wins on duplicate exchange keys.
-          if (!exchanges.has(exchange.key.toUpperCase())) {
-            exchanges.set(exchange.key.toUpperCase(), exchange)
-          }
-        })
-        config?.symbolTypes?.forEach(type => {
-          if (!symbolTypes.has(type.key)) symbolTypes.set(type.key, type)
-        })
-      })
-      // Intersect venue-wide intervals so the fallback only advertises periods
-      // every configured venue serves; per-symbol intervals refine further.
+    getHistoryKLineData: async (s, p, f, t) => routed(s).getHistoryKLineData(s, p, f, t),
+    subscribe: (s, p, cb) => routed(s).subscribe(s, p, cb),
+    unsubscribe: (s, p, cb) => routed(s).unsubscribe(s, p, cb),
+    async config () {
+      const configs = await Promise.all(list.map(async r => { try { return await r.feed.config?.() ?? null } catch { return null } }))
+      const exchanges = new Map<string, DatafeedConfiguration['exchanges'][number]>(), types = new Map<string, DatafeedSymbolType>()
       let intervals: Period[] | undefined
-      configs.forEach(config => {
-        if (config?.intervals?.length) {
+      for (const c of configs) {
+        c?.exchanges.forEach(e => { if (!exchanges.has(e.key.toUpperCase())) exchanges.set(e.key.toUpperCase(), e) })
+        c?.symbolTypes?.forEach(t => { if (!types.has(t.key)) types.set(t.key, t) })
+        if (c?.intervals?.length) {
           intervals = intervals
-            ? intervals.filter(period => config.intervals!.some(candidate =>
-              candidate.multiplier === period.multiplier && candidate.timespan === period.timespan))
-            : config.intervals.slice()
+            ? intervals.filter(p => c.intervals!.some(x => x.multiplier === p.multiplier && x.timespan === p.timespan))
+            : c.intervals.slice()
         }
-      })
-      return {
-        exchanges: [...exchanges.values()],
-        symbolTypes: symbolTypes.size > 0 ? [...symbolTypes.values()] : [{ key: 'crypto' }],
-        ...(intervals ? { intervals } : {})
       }
+      return { exchanges: [...exchanges.values()], symbolTypes: types.size ? [...types.values()] : [{ key: 'crypto' }], ...(intervals ? { intervals } : {}) }
     },
-
-    async searchSymbols (query: string, filters?: SymbolSearchFilters): Promise<SymbolSearchResult[]> {
-      const capable = routeList.filter(route => typeof route.feed.searchSymbols === 'function')
-      const limit = filters?.limit ?? 50
-      const settled = await Promise.allSettled(capable.map(async route => {
-        const results = await route.feed.searchSymbols!(query, filters)
-        return results.filter(result => result.ticker && result.exchange)
-      }))
+    async searchSymbols (query: string, filters?: SymbolSearchFilters) {
+      const capable = list.filter(r => typeof r.feed.searchSymbols === 'function')
+      const settled = await Promise.allSettled(capable.map(async r => (await r.feed.searchSymbols!(query, filters)).filter(x => x.ticker && x.exchange)))
       const merged = new Map<string, SymbolSearchResult>()
-      let failures = 0
-      settled.forEach(result => {
-        if (result.status === 'fulfilled') {
-          result.value.forEach(item => {
-            const key = `${item.exchange.toUpperCase()}:${item.ticker}`
-            if (!merged.has(key)) merged.set(key, item)
-          })
-        } else {
-          failures++
-        }
-      })
-      if (failures === capable.length && capable.length > 0) {
-        throw (settled.find(result => result.status === 'rejected') as PromiseRejectedResult).reason
+      let fails = 0
+      for (const res of settled) {
+        if (res.status === 'fulfilled') res.value.forEach(x => { const k = `${x.exchange.toUpperCase()}:${x.ticker}`; if (!merged.has(k)) merged.set(k, x) })
+        else fails++
       }
-      return [...merged.values()].slice(0, limit)
+      if (fails === capable.length && capable.length > 0) throw (settled.find(r => r.status === 'rejected') as PromiseRejectedResult).reason
+      return [...merged.values()].slice(0, filters?.limit ?? 50)
     },
-
-    async resolveSymbol (name: string): Promise<SymbolInfo> {
+    async resolveSymbol (name: string) {
       const parsed = parseSymbolName(name)
       if (parsed.exchange !== undefined) {
-        const route = routeList.find(route =>
-          route.exchanges.some(key => key.toUpperCase() === parsed.exchange))
-        if (!route) {
-          throw { code: 'unknown_exchange', name }
-        }
-        if (typeof route.feed.resolveSymbol !== 'function') {
-          throw { code: 'unknown_symbol', name }
-        }
+        const route = findRoute(parsed.exchange)
+        if (!route) throw { code: 'unknown_exchange', name }
+        if (typeof route.feed.resolveSymbol !== 'function') throw { code: 'unknown_symbol', name }
         return route.feed.resolveSymbol(name)
       }
-      // Bare name: ask each route in order, first resolution wins.
-      const capable = routeList.filter(route => typeof route.feed.resolveSymbol === 'function')
-      for (const route of capable) {
-        try {
-          return await route.feed.resolveSymbol!(name)
-        } catch (e) {}
-      }
+      for (const r of list) if (typeof r.feed.resolveSymbol === 'function') { try { return await r.feed.resolveSymbol(name) } catch {} }
       throw { code: 'unknown_symbol', name }
     }
   }

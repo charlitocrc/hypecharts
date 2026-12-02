@@ -1,325 +1,172 @@
-/** Data-aware drawings whose geometry is calculated from a selected candle range. */
-import {
-  Coordinate, KLineData, OverlayFigure, OverlayTemplate, Point, RectAttrs
-} from 'klinecharts'
-
+import { Coordinate, KLineData, OverlayFigure, OverlayTemplate, Point, RectAttrs } from 'klinecharts'
 import { buildVolumeProfile, type ProfileRow, type VolumeProfile } from '../volumeProfile'
 export type { ProfileRow } from '../volumeProfile'
 
-const BLUE = '#2962ff'
-const GREEN = '#089981'
-const ORANGE = '#ff9800'
+const BLUE = '#2962ff', GREEN = '#089981', ORANGE = '#ff9800'
+const anchored = { needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true }
+export const DATA_DRAWING_TOOLS = new Set(['anchoredVwap', 'fixedRangeVolumeProfile', 'regressionChannel', 'barsPattern'])
 
-export const DATA_DRAWING_TOOLS = new Set([
-  'anchoredVwap', 'fixedRangeVolumeProfile', 'regressionChannel', 'barsPattern'
-])
-
-interface SeriesPoint { dataIndex: number, value: number }
-interface ProjectedBar { dataIndex: number, open: number, high: number, low: number, close: number }
-
+interface SeriesPoint { dataIndex: number; value: number }
+interface ProjectedBar { dataIndex: number; open: number; high: number; low: number; close: number }
 export interface DerivedDrawingData extends VolumeProfile {
-  series?: SeriesPoint[]
-  upper?: SeriesPoint[]
-  lower?: SeriesPoint[]
-  sourceLabel?: string
-  bars?: ProjectedBar[]
+  series?: SeriesPoint[]; upper?: SeriesPoint[]; lower?: SeriesPoint[]; sourceLabel?: string; bars?: ProjectedBar[]
 }
 
-function resolveIndex (data: KLineData[], point: Partial<Point>): number {
-  const timestamp = point.timestamp
-  if (typeof timestamp === 'number') {
-    let low = 0
-    let high = data.length - 1
-    while (low <= high) {
-      const mid = (low + high) >> 1
-      const value = data[mid].timestamp
-      if (value === timestamp) return mid
-      if (value < timestamp) low = mid + 1
-      else high = mid - 1
+function resolveIndex (data: KLineData[], pt: Partial<Point>): number {
+  if (typeof pt.timestamp === 'number') {
+    let lo = 0, hi = data.length - 1
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1, v = data[m].timestamp
+      if (v === pt.timestamp) return m
+      if (v < pt.timestamp) lo = m + 1; else hi = m - 1
     }
   }
-  const index = Math.round(point.dataIndex ?? 0)
-  return Math.max(0, Math.min(data.length - 1, index))
+  return Math.max(0, Math.min(data.length - 1, Math.round(pt.dataIndex ?? 0)))
 }
 
-function selectedRange (data: KLineData[], points: Array<Partial<Point>>): [number, number] | null {
-  if (data.length === 0 || points.length < 2) return null
-  const a = resolveIndex(data, points[0])
-  const b = resolveIndex(data, points[1])
+const selectedRange = (data: KLineData[], pts: Array<Partial<Point>>): [number, number] | null => {
+  if (!data.length || pts.length < 2) return null
+  const a = resolveIndex(data, pts[0]), b = resolveIndex(data, pts[1])
   return [Math.min(a, b), Math.max(a, b)]
 }
 
 export function anchoredVwapData (data: KLineData[], anchor: Partial<Point>): DerivedDrawingData {
-  if (data.length === 0) return { series: [] }
-  const start = resolveIndex(data, anchor)
-  let cumulativeVolume = 0
-  let cumulativeValue = 0
+  if (!data.length) return { series: [] }
+  let cVol = 0, cVal = 0
   const series: SeriesPoint[] = []
-  for (let i = start; i < data.length; i++) {
-    const bar = data[i]
-    const volume = Math.max(0, bar.volume ?? 0)
-    cumulativeVolume += volume
-    cumulativeValue += ((bar.high + bar.low + bar.close) / 3) * volume
-    if (cumulativeVolume > 0) series.push({ dataIndex: i, value: cumulativeValue / cumulativeVolume })
+  for (let i = resolveIndex(data, anchor); i < data.length; i++) {
+    const b = data[i], v = Math.max(0, b.volume ?? 0)
+    cVol += v; cVal += ((b.high + b.low + b.close) / 3) * v
+    if (cVol > 0) series.push({ dataIndex: i, value: cVal / cVol })
   }
   return { series }
 }
 
-export function regressionChannelData (data: KLineData[], points: Array<Partial<Point>>): DerivedDrawingData {
-  const range = selectedRange(data, points)
+export function regressionChannelData (data: KLineData[], pts: Array<Partial<Point>>): DerivedDrawingData {
+  const range = selectedRange(data, pts)
   if (!range) return {}
-  const [start, end] = range
-  const count = end - start + 1
-  if (count < 2) return {}
-  const sumX = count * (count - 1) / 2
-  const sumX2 = count * (count - 1) * (2 * count - 1) / 6
-  let sumY = 0
-  let sumXY = 0
-  for (let i = 0; i < count; i++) {
-    const close = data[start + i].close
-    sumY += close
-    sumXY += i * close
-  }
-  const denominator = count * sumX2 - sumX * sumX
-  const slope = denominator === 0 ? 0 : (count * sumXY - sumX * sumY) / denominator
-  const intercept = (sumY - slope * sumX) / count
-  let squaredError = 0
-  for (let i = 0; i < count; i++) {
-    const residual = data[start + i].close - (intercept + slope * i)
-    squaredError += residual * residual
-  }
-  const deviation = Math.sqrt(squaredError / count) * 2
-  const first = intercept
-  const last = intercept + slope * (count - 1)
+  const [start, end] = range, n = end - start + 1
+  if (n < 2) return {}
+  const sx = n * (n - 1) / 2, sx2 = n * (n - 1) * (2 * n - 1) / 6, den = n * sx2 - sx * sx
+  let sy = 0, sxy = 0
+  for (let i = 0; i < n; i++) { const c = data[start + i].close; sy += c; sxy += i * c }
+  const slope = den ? (n * sxy - sx * sy) / den : 0, ic = (sy - slope * sx) / n
+  let sq = 0
+  for (let i = 0; i < n; i++) { const r = data[start + i].close - (ic + slope * i); sq += r * r }
+  const dev = Math.sqrt(sq / n) * 2, last = ic + slope * (n - 1)
   return {
-    series: [{ dataIndex: start, value: first }, { dataIndex: end, value: last }],
-    upper: [{ dataIndex: start, value: first + deviation }, { dataIndex: end, value: last + deviation }],
-    lower: [{ dataIndex: start, value: first - deviation }, { dataIndex: end, value: last - deviation }]
+    series: [{ dataIndex: start, value: ic }, { dataIndex: end, value: last }],
+    upper: [{ dataIndex: start, value: ic + dev }, { dataIndex: end, value: last + dev }],
+    lower: [{ dataIndex: start, value: ic - dev }, { dataIndex: end, value: last - dev }]
   }
 }
 
 export const profileRowColor = (row: ProfileRow): string =>
   row.poc ? ORANGE : row.valueArea ? 'rgba(41, 98, 255, 0.52)' : 'rgba(120, 123, 134, 0.30)'
 
-export function volumeProfileData (
-  data: KLineData[], points: Array<Partial<Point>>, rowCount = 24, valueAreaPercent = 0.7, sourceBars?: KLineData[]
-): DerivedDrawingData {
-  const range = selectedRange(data, points)
-  if (!range) return {}
-  if (sourceBars) {
-    const from = data[range[0]].timestamp
-    const to = data[range[1] + 1]?.timestamp ?? Infinity
-    return buildVolumeProfile(sourceBars.filter(bar => bar.timestamp >= from && bar.timestamp < to), rowCount, valueAreaPercent)
-  }
-  return volumeProfileRange(data, range[0], range[1], rowCount, valueAreaPercent)
-}
-
-export function volumeProfileRange (
-  data: KLineData[], start: number, end: number, rowCount = 24, valueAreaPercent = 0.7
-): VolumeProfile {
+export function volumeProfileRange (data: KLineData[], start: number, end: number, rows = 24, va = 0.7): VolumeProfile {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return {}
-  const from = Math.max(0, Math.floor(start))
-  const to = Math.min(data.length - 1, Math.floor(end))
-  if (from > to) return {}
-  return buildVolumeProfile(data.slice(from, to + 1), rowCount, valueAreaPercent)
+  const from = Math.max(0, Math.floor(start)), to = Math.min(data.length - 1, Math.floor(end))
+  return from > to ? {} : buildVolumeProfile(data.slice(from, to + 1), rows, va)
 }
 
-export function barsPatternData (data: KLineData[], points: Array<Partial<Point>>): DerivedDrawingData {
-  if (points.length < 3) return {}
-  const range = selectedRange(data, points)
+export function volumeProfileData (data: KLineData[], pts: Array<Partial<Point>>, rows = 24, va = 0.7, src?: KLineData[]): DerivedDrawingData {
+  const range = selectedRange(data, pts)
+  if (!range) return {}
+  if (src) {
+    const from = data[range[0]].timestamp, to = data[range[1] + 1]?.timestamp ?? Infinity
+    return buildVolumeProfile(src.filter(b => b.timestamp >= from && b.timestamp < to), rows, va)
+  }
+  return volumeProfileRange(data, range[0], range[1], rows, va)
+}
+
+export function barsPatternData (data: KLineData[], pts: Array<Partial<Point>>): DerivedDrawingData {
+  const range = pts.length >= 3 ? selectedRange(data, pts) : null
   if (!range) return {}
   const [start, end] = range
-  // Projection anchors may intentionally sit in blank future space, so unlike
-  // source-range points their data index must not be clamped to the last bar.
-  const target = typeof points[2].dataIndex === 'number'
-    ? Math.round(points[2].dataIndex)
-    : resolveIndex(data, points[2])
-  const targetValue = points[2].value ?? data[target]?.close ?? data[start].close
-  const delta = targetValue - data[start].close
-  const series: SeriesPoint[] = []
-  const bars: ProjectedBar[] = []
+  const target = typeof pts[2].dataIndex === 'number' ? Math.round(pts[2].dataIndex) : resolveIndex(data, pts[2])
+  const delta = (pts[2].value ?? data[target]?.close ?? data[start].close) - data[start].close
+  const series: SeriesPoint[] = [], bars: ProjectedBar[] = []
   for (let i = start; i <= end; i++) {
-    const dataIndex = target + i - start
-    const bar = data[i]
-    series.push({ dataIndex, value: bar.close + delta })
-    bars.push({
-      dataIndex,
-      open: bar.open + delta,
-      high: bar.high + delta,
-      low: bar.low + delta,
-      close: bar.close + delta
-    })
+    const dataIndex = target + i - start, b = data[i]
+    series.push({ dataIndex, value: b.close + delta })
+    bars.push({ dataIndex, open: b.open + delta, high: b.high + delta, low: b.low + delta, close: b.close + delta })
   }
   return { series, bars }
 }
 
-export function buildDerivedDrawingData (
-  name: string, data: KLineData[], points: Array<Partial<Point>>
-): DerivedDrawingData | null {
-  switch (name) {
-    case 'anchoredVwap': return points.length > 0 ? anchoredVwapData(data, points[0]) : {}
-    case 'fixedRangeVolumeProfile': return volumeProfileData(data, points)
-    case 'regressionChannel': return regressionChannelData(data, points)
-    case 'barsPattern': return barsPatternData(data, points)
-    default: return null
-  }
+export function buildDerivedDrawingData (name: string, data: KLineData[], pts: Array<Partial<Point>>): DerivedDrawingData | null {
+  if (name === 'anchoredVwap') return pts.length ? anchoredVwapData(data, pts[0]) : {}
+  if (name === 'fixedRangeVolumeProfile') return volumeProfileData(data, pts)
+  if (name === 'regressionChannel') return regressionChannelData(data, pts)
+  if (name === 'barsPattern') return barsPatternData(data, pts)
+  return null
 }
 
-function seriesCoordinates (
-  series: SeriesPoint[] | undefined,
-  xAxis: { convertToPixel: (value: number) => number } | null,
-  yAxis: { convertToPixel: (value: number) => number } | null
-): Coordinate[] {
-  if (!series || !xAxis || !yAxis) return []
-  return series.map(point => ({ x: xAxis.convertToPixel(point.dataIndex), y: yAxis.convertToPixel(point.value) }))
-}
+const toCoords = (s: SeriesPoint[] | undefined, xA: any, yA: any): Coordinate[] =>
+  s && xA && yA ? s.map(p => ({ x: xA.convertToPixel(p.dataIndex), y: yA.convertToPixel(p.value) })) : []
 
 export const anchoredVwap: OverlayTemplate = {
-  name: 'anchoredVwap',
-  totalStep: 2,
-  needDefaultPointFigure: true,
-  needDefaultXAxisFigure: true,
-  needDefaultYAxisFigure: true,
-  createPointFigures: ({ overlay, xAxis, yAxis }) => ({
-    type: 'line',
-    attrs: { coordinates: seriesCoordinates(overlay.extendData?.series, xAxis, yAxis) },
-    styles: { color: ORANGE, size: 2 }
-  })
+  ...anchored, name: 'anchoredVwap', totalStep: 2,
+  createPointFigures: ({ overlay, xAxis, yAxis }) => ({ type: 'line', attrs: { coordinates: toCoords(overlay.extendData?.series, xAxis, yAxis) }, styles: { color: ORANGE, size: 2 } })
 }
 
 export const regressionChannel: OverlayTemplate = {
-  name: 'regressionChannel',
-  totalStep: 3,
-  needDefaultPointFigure: true,
-  needDefaultXAxisFigure: true,
-  needDefaultYAxisFigure: true,
+  ...anchored, name: 'regressionChannel', totalStep: 3,
   createPointFigures: ({ overlay, xAxis, yAxis }) => {
-    const middle = seriesCoordinates(overlay.extendData?.series, xAxis, yAxis)
-    const upper = seriesCoordinates(overlay.extendData?.upper, xAxis, yAxis)
-    const lower = seriesCoordinates(overlay.extendData?.lower, xAxis, yAxis)
-    const figures: OverlayFigure[] = []
-    if (upper.length === 2 && lower.length === 2) {
-      figures.push({
-        type: 'polygon',
-        ignoreEvent: true,
-        attrs: { coordinates: [upper[0], upper[1], lower[1], lower[0]] },
-        styles: { style: 'fill', color: 'rgba(41, 98, 255, 0.10)' }
-      })
-    }
-    figures.push(
-      { type: 'line', attrs: [{ coordinates: upper }, { coordinates: lower }], styles: { color: BLUE } },
-      { type: 'line', attrs: { coordinates: middle }, styles: { color: BLUE, style: 'dashed' } }
-    )
-    return figures
+    const mid = toCoords(overlay.extendData?.series, xAxis, yAxis), up = toCoords(overlay.extendData?.upper, xAxis, yAxis), lo = toCoords(overlay.extendData?.lower, xAxis, yAxis)
+    return [
+      ...(up.length === 2 && lo.length === 2 ? [{ type: 'polygon' as const, ignoreEvent: true, attrs: { coordinates: [up[0], up[1], lo[1], lo[0]] }, styles: { style: 'fill', color: 'rgba(41, 98, 255, 0.10)' } }] : []),
+      { type: 'line', attrs: [{ coordinates: up }, { coordinates: lo }], styles: { color: BLUE } },
+      { type: 'line', attrs: { coordinates: mid }, styles: { color: BLUE, style: 'dashed' } }
+    ]
   }
 }
 
 export const fixedRangeVolumeProfile: OverlayTemplate = {
-  name: 'fixedRangeVolumeProfile',
-  totalStep: 3,
-  needDefaultPointFigure: true,
-  needDefaultXAxisFigure: true,
-  needDefaultYAxisFigure: true,
-  createPointFigures: ({ overlay, coordinates, yAxis }) => {
-    if (coordinates.length < 2 || !yAxis) return []
-    const rows = overlay.extendData?.profile as ProfileRow[] | undefined
-    const maxVolume = Number(overlay.extendData?.maxVolume ?? 0)
-    if (!rows || maxVolume <= 0) return []
-    const left = Math.min(coordinates[0].x, coordinates[1].x)
-    const right = Math.max(coordinates[0].x, coordinates[1].x)
-    const width = Math.max(1, right - left)
-    const figures: OverlayFigure[] = []
-    let poc: ProfileRow | undefined
-    let areaLow: ProfileRow | undefined
-    let areaHigh: ProfileRow | undefined
-    for (const row of rows) {
-      if (row.poc) poc = row
-      if (row.valueArea) {
-        areaLow = areaLow ?? row
-        areaHigh = row
-      }
-      const y1 = yAxis.convertToPixel(row.high)
-      const y2 = yAxis.convertToPixel(row.low)
-      const rowWidth = width * row.volume / maxVolume
-      figures.push({
-        type: 'rect',
-        ignoreEvent: true,
-        attrs: { x: right - rowWidth, y: Math.min(y1, y2), width: rowWidth, height: Math.max(1, Math.abs(y2 - y1)) },
-        styles: { style: 'fill', color: profileRowColor(row) }
-      })
+  ...anchored, name: 'fixedRangeVolumeProfile', totalStep: 3,
+  createPointFigures: ({ overlay, coordinates: c, yAxis }) => {
+    const rows = overlay.extendData?.profile as ProfileRow[] | undefined, maxV = Number(overlay.extendData?.maxVolume ?? 0)
+    if (c.length < 2 || !yAxis || !rows || maxV <= 0) return []
+    const left = Math.min(c[0].x, c[1].x), right = Math.max(c[0].x, c[1].x), width = Math.max(1, right - left)
+    const figs: OverlayFigure[] = []
+    let poc: ProfileRow | undefined, vaLo: ProfileRow | undefined, vaHi: ProfileRow | undefined
+    for (const r of rows) {
+      if (r.poc) poc = r
+      if (r.valueArea) { vaLo = vaLo ?? r; vaHi = r }
+      const y1 = yAxis.convertToPixel(r.high), y2 = yAxis.convertToPixel(r.low), rw = width * r.volume / maxV
+      figs.push({ type: 'rect', ignoreEvent: true, attrs: { x: right - rw, y: Math.min(y1, y2), width: rw, height: Math.max(1, Math.abs(y2 - y1)) }, styles: { style: 'fill', color: profileRowColor(r) } })
     }
-    if (poc) {
-      const y = yAxis.convertToPixel((poc.low + poc.high) / 2)
-      figures.push({ type: 'line', attrs: { coordinates: [{ x: left, y }, { x: right, y }] }, styles: { color: ORANGE } })
+    if (poc) { const y = yAxis.convertToPixel((poc.low + poc.high) / 2); figs.push({ type: 'line', attrs: { coordinates: [{ x: left, y }, { x: right, y }] }, styles: { color: ORANGE } }) }
+    if (vaLo && vaHi) {
+      const yL = yAxis.convertToPixel(vaLo.low), yH = yAxis.convertToPixel(vaHi.high)
+      figs.push({ type: 'line', attrs: [{ coordinates: [{ x: left, y: yL }, { x: right, y: yL }] }, { coordinates: [{ x: left, y: yH }, { x: right, y: yH }] }], styles: { color: BLUE, style: 'dashed' } })
     }
-    if (areaLow && areaHigh) {
-      const valueAreaLow = yAxis.convertToPixel(areaLow.low)
-      const valueAreaHigh = yAxis.convertToPixel(areaHigh.high)
-      figures.push({
-        type: 'line',
-        attrs: [
-          { coordinates: [{ x: left, y: valueAreaLow }, { x: right, y: valueAreaLow }] },
-          { coordinates: [{ x: left, y: valueAreaHigh }, { x: right, y: valueAreaHigh }] }
-        ],
-        styles: { color: BLUE, style: 'dashed' }
-      })
-    }
-    const profileTop = yAxis.convertToPixel(rows[rows.length - 1].high)
-    const profileBottom = yAxis.convertToPixel(rows[0].low)
-    figures.push({
-      type: 'rect',
-      attrs: { x: left, y: Math.min(profileTop, profileBottom), width, height: Math.abs(profileBottom - profileTop) },
-      styles: { style: 'stroke', color: 'rgba(120, 123, 134, 0.55)' }
-    })
-    if (overlay.extendData?.sourceLabel) figures.push({
-      type: 'text', ignoreEvent: true,
-      attrs: { x: left + 4, y: Math.min(profileTop, profileBottom) + 12, text: overlay.extendData.sourceLabel },
-      styles: { color: '#929AA5', size: 10 }
-    })
-    return figures
+    const pTop = yAxis.convertToPixel(rows[rows.length - 1].high), pBot = yAxis.convertToPixel(rows[0].low), topY = Math.min(pTop, pBot)
+    figs.push({ type: 'rect', attrs: { x: left, y: topY, width, height: Math.abs(pBot - pTop) }, styles: { style: 'stroke', color: 'rgba(120, 123, 134, 0.55)' } })
+    if (overlay.extendData?.sourceLabel) figs.push({ type: 'text', ignoreEvent: true, attrs: { x: left + 4, y: topY + 12, text: overlay.extendData.sourceLabel }, styles: { color: '#929AA5', size: 10 } })
+    return figs
   }
 }
 
 export const barsPattern: OverlayTemplate = {
-  name: 'barsPattern',
-  totalStep: 4,
-  needDefaultPointFigure: true,
-  needDefaultXAxisFigure: true,
-  needDefaultYAxisFigure: true,
+  ...anchored, name: 'barsPattern', totalStep: 4,
   createPointFigures: ({ overlay, coordinates, xAxis, yAxis, barSpace }) => {
-    const figures: OverlayFigure[] = [{
-      type: 'line',
-      attrs: { coordinates: coordinates.slice(0, 2) },
-      styles: { color: 'rgba(120, 123, 134, 0.75)', style: 'dashed' }
-    }]
-    if (!xAxis || !yAxis) return figures
+    const figs: OverlayFigure[] = [{ type: 'line', attrs: { coordinates: coordinates.slice(0, 2) }, styles: { color: 'rgba(120, 123, 134, 0.75)', style: 'dashed' } }]
     const bars = overlay.extendData?.bars as ProjectedBar[] | undefined
-    if (!bars) return figures
-    const halfWidth = Math.max(1, Math.min(5, barSpace.bar * 0.32))
-    const upWicks: Array<{ coordinates: Coordinate[] }> = []
-    const downWicks: Array<{ coordinates: Coordinate[] }> = []
-    const upBodies: RectAttrs[] = []
-    const downBodies: RectAttrs[] = []
-    for (const bar of bars) {
-      const x = xAxis.convertToPixel(bar.dataIndex)
-      const open = yAxis.convertToPixel(bar.open)
-      const close = yAxis.convertToPixel(bar.close)
-      const up = bar.close >= bar.open
-      const wicks = up ? upWicks : downWicks
-      const bodies = up ? upBodies : downBodies
-      wicks.push({ coordinates: [{ x, y: yAxis.convertToPixel(bar.high) }, { x, y: yAxis.convertToPixel(bar.low) }] })
-      bodies.push({ x: x - halfWidth, y: Math.min(open, close), width: halfWidth * 2, height: Math.max(1, Math.abs(close - open)) })
+    if (!xAxis || !yAxis || !bars) return figs
+    const hw = Math.max(1, Math.min(5, barSpace.bar * 0.32))
+    const upW: Array<{ coordinates: Coordinate[] }> = [], dnW: Array<{ coordinates: Coordinate[] }> = []
+    const upB: RectAttrs[] = [], dnB: RectAttrs[] = []
+    for (const b of bars) {
+      const x = xAxis.convertToPixel(b.dataIndex), o = yAxis.convertToPixel(b.open), cl = yAxis.convertToPixel(b.close)
+      ;(b.close >= b.open ? upW : dnW).push({ coordinates: [{ x, y: yAxis.convertToPixel(b.high) }, { x, y: yAxis.convertToPixel(b.low) }] })
+      ;(b.close >= b.open ? upB : dnB).push({ x: x - hw, y: Math.min(o, cl), width: hw * 2, height: Math.max(1, Math.abs(cl - o)) })
     }
-    const addCandles = (wicks: Array<{ coordinates: Coordinate[] }>, bodies: RectAttrs[], color: string) => {
-      if (wicks.length === 0) return
-      figures.push(
-        { type: 'line', ignoreEvent: true, attrs: wicks, styles: { color } },
-        { type: 'rect', ignoreEvent: true, attrs: bodies, styles: { style: 'stroke_fill', color } }
-      )
+    for (const [w, b, color] of [[upW, upB, GREEN], [dnW, dnB, '#f23645']] as const) {
+      if (w.length) figs.push({ type: 'line', ignoreEvent: true, attrs: w, styles: { color } }, { type: 'rect', ignoreEvent: true, attrs: b, styles: { style: 'stroke_fill', color } })
     }
-    addCandles(upWicks, upBodies, GREEN)
-    addCandles(downWicks, downBodies, '#f23645')
-    return figures
+    return figs
   }
 }
 

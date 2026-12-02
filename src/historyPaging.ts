@@ -1,42 +1,33 @@
 import type { KLineData } from 'klinecharts'
 
-export function validHistoryCandle (bar: KLineData): boolean {
-  return [bar.timestamp, bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) &&
-    bar.high >= Math.max(bar.open, bar.close, bar.low) && bar.low <= Math.min(bar.open, bar.close) &&
-    (bar.volume === undefined || (Number.isFinite(bar.volume) && bar.volume >= 0))
-}
+export const validHistoryCandle = (b: KLineData): boolean =>
+  [b.timestamp, b.open, b.high, b.low, b.close].every(Number.isFinite) &&
+  b.high >= Math.max(b.open, b.close, b.low) && b.low <= Math.min(b.open, b.close) &&
+  (b.volume === undefined || (Number.isFinite(b.volume) && b.volume >= 0))
 
-/** Feed order/overlap must never corrupt the engine's timestamp-index mapping. */
 export function normalizeHistory (bars: KLineData[], from = -Infinity, to = Infinity): KLineData[] {
   const byTime = new Map<number, KLineData>()
-  for (const bar of bars) if (validHistoryCandle(bar) && bar.timestamp >= from && bar.timestamp <= to) byTime.set(bar.timestamp, bar)
+  for (const b of bars) if (validHistoryCandle(b) && b.timestamp >= from && b.timestamp <= to) byTime.set(b.timestamp, b)
   return [...byTime.values()].sort((a, b) => a.timestamp - b.timestamp)
 }
 
-/** Wheel paging and go-to-date share one request per dataset. Invalidated jobs cannot commit or unlock new work. */
 export class HistoryPager {
   private generation = 0
   private pending: Promise<boolean> | null = null
   private waits = new Set<() => void>()
 
-  reset (): void { this.generation++; this.pending = null; this.waits.forEach(cancel => cancel()); this.waits.clear() }
+  reset () { this.generation++; this.pending = null; this.waits.forEach(fn => fn()); this.waits.clear() }
 
-  request (
-    fetchPage: () => Promise<KLineData[]>,
-    commit: (page: KLineData[]) => boolean,
-    onError: (cause: unknown) => void,
-    retry: { attempts: number, delayMs: number } = { attempts: 1, delayMs: 0 }
-  ): Promise<boolean> {
+  request (fetchPage: () => Promise<KLineData[]>, commit: (page: KLineData[]) => boolean, onError: (cause: unknown) => void, retry = { attempts: 1, delayMs: 0 }): Promise<boolean> {
     if (this.pending) return this.pending
-    const generation = this.generation
-    const current = (): boolean => generation === this.generation
+    const gen = this.generation, current = () => gen === this.generation
     const fetch = async (): Promise<KLineData[]> => {
-      for (let attempt = 0; current(); attempt++) {
-        try { return await fetchPage() } catch (error) {
-          if (!current() || attempt + 1 >= retry.attempts) throw error
+      for (let i = 0; current(); i++) {
+        try { return await fetchPage() } catch (e) {
+          if (!current() || i + 1 >= retry.attempts) throw e
           await new Promise<void>(resolve => {
-            const cancel = (): void => { clearTimeout(timer); this.waits.delete(cancel); resolve() }
-            const timer = setTimeout(cancel, retry.delayMs * 2 ** attempt)
+            const cancel = () => { clearTimeout(t); this.waits.delete(cancel); resolve() }
+            const t = setTimeout(cancel, retry.delayMs * 2 ** i)
             this.waits.add(cancel)
           })
         }
@@ -45,8 +36,6 @@ export class HistoryPager {
     }
     const job = Promise.resolve().then(fetch).then(page => {
       if (!current()) return false
-      // applyMoreData can synchronously ask for the next page. Release before
-      // committing, or the engine can leave its loading flag stuck with no job.
       if (this.pending === job) this.pending = null
       return commit(page)
     }).catch(cause => {
@@ -55,7 +44,6 @@ export class HistoryPager {
       onError(cause)
       return false
     })
-    this.pending = job
-    return job
+    return (this.pending = job)
   }
 }
