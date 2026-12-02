@@ -124,6 +124,8 @@ describe('custom indicator registry', () => {
       'ZIGZAG', 'FRACTAL', 'W52',
       'CHAVOL', 'RVI', 'C2C', 'C2CZT', 'VOHLC', 'UI', 'VSTOP', 'CKS',
       'CMO', 'CRSI', 'SMI', 'MASS', 'SMIE', 'RVGI',
+      'GMMA', 'TWAP', 'VWAPBANDS', 'PIVOTHL', 'SEB', 'FVG',
+      'SQZMOM', 'RSIDIV', 'BBP', 'BOP', 'AC', 'BBTREND', 'PMO', 'PVO', 'RVOL', 'ADR', 'NVI', 'PVI',
       'ABB', 'ABBR', 'DCC', 'DOJI', 'DSB', 'DSBR', 'DTSG', 'DFDJ',
       'ENGB', 'ENGBR', 'EDJS', 'EVST', 'FTM3', 'FWIN', 'GRDJ', 'HAMR',
       'HGMR', 'HRMB', 'HRMBR', 'HRXB', 'HRXBR', 'IVHM', 'KIKB', 'KIKBR',
@@ -134,7 +136,7 @@ describe('custom indicator registry', () => {
       'CPHS', 'CPIHS', 'CPRW', 'CPFW', 'CPTRI', 'CPRECT', 'CPCUP', 'CPICUP', 'CPEW',
       'COMPARE'
     ])
-    expect(new Set(indicators.map(indicator => indicator.name))).toHaveLength(134)
+    expect(new Set(indicators.map(indicator => indicator.name))).toHaveLength(152)
   })
 
   it('keeps every custom indicator wired to settings and both locales', () => {

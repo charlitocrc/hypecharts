@@ -13,6 +13,7 @@ import fourthWaveIndicators from './fourth-wave'
 import fifthWaveIndicators from './fifth-wave'
 import sixthWaveIndicators from './sixth-wave'
 import seventhWaveIndicators from './seventh-wave'
+import eighthWaveIndicators from './eighth-wave'
 import candlePatternIndicators from './candle-patterns'
 import chartPatternIndicators from './chart-patterns'
 import { kdj, rsi, wr } from './bounded-guides'
@@ -502,6 +503,7 @@ const indicators: IndicatorTemplate[] = [
   ...fifthWaveIndicators,
   ...sixthWaveIndicators,
   ...seventhWaveIndicators,
+  ...eighthWaveIndicators,
   ...candlePatternIndicators,
   ...chartPatternIndicators,
   // M5: compare symbols ride the indicator system (see docs/m5-compare.md)

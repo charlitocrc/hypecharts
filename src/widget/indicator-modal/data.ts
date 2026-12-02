@@ -111,6 +111,8 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'MACROSS', category: 'moving_average', placements: main, keywords: 'ma cross golden death crossover simple moving average' },
   { name: 'MAEMACROSS', category: 'moving_average', placements: main, keywords: 'ma with ema cross golden death crossover' },
   { name: 'EMACROSS', category: 'moving_average', placements: main, keywords: 'ema cross golden death crossover exponential' },
+  { name: 'GMMA', category: 'moving_average', placements: main, keywords: 'guppy multiple moving average ema ribbon trend' },
+  { name: 'TWAP', category: 'moving_average', placements: main, keywords: 'time weighted average price session execution' },
   { name: 'DMA', category: 'moving_average', placements: sub, keywords: 'different moving average' },
   { name: 'TRIX', category: 'moving_average', placements: sub, keywords: 'triple exponential average oscillator' },
 
@@ -129,6 +131,8 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'ZIGZAG', category: 'trend', placements: main, keywords: 'zigzag zig zag pivots deviation' },
   { name: 'FRACTAL', category: 'trend', placements: main, keywords: 'williams fractal alligator' },
   { name: 'W52', category: 'trend', placements: main, keywords: '52 week high low yearly range' },
+  { name: 'PIVOTHL', category: 'trend', placements: main, keywords: 'pivot points high low swing extremes' },
+  { name: 'FVG', category: 'trend', placements: main, keywords: 'fair value gap fvg smc smart money imbalance' },
 
   { name: 'MACD', category: 'momentum', placements: sub, popularRank: 4, keywords: 'moving average convergence divergence' },
   { name: 'KDJ', category: 'momentum', placements: sub, keywords: 'stochastic k d j' },
@@ -158,6 +162,12 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'MASS', category: 'momentum', placements: sub, keywords: 'mass index range expansion bulge' },
   { name: 'SMIE', category: 'momentum', placements: sub, keywords: 'smi ergodic tsi true strength histogram' },
   { name: 'RVGI', category: 'momentum', placements: sub, keywords: 'relative vigor index rvgi close open' },
+  { name: 'SQZMOM', category: 'momentum', placements: sub, keywords: 'squeeze momentum lazybear bollinger keltner histogram' },
+  { name: 'RSIDIV', category: 'momentum', placements: sub, keywords: 'rsi divergence bullish bearish regular pivots' },
+  { name: 'BBP', category: 'momentum', placements: sub, keywords: 'bull bear power elder ray ema' },
+  { name: 'BOP', category: 'momentum', placements: sub, keywords: 'balance of power close open high low' },
+  { name: 'AC', category: 'momentum', placements: sub, keywords: 'accelerator oscillator bill williams awesome' },
+  { name: 'PMO', category: 'momentum', placements: sub, keywords: 'price momentum oscillator decisionpoint roc' },
 
   { name: 'BOLL', category: 'volatility', placements: both, popularRank: 6, keywords: 'bollinger bands standard deviation' },
   { name: 'KC', category: 'volatility', placements: main, keywords: 'keltner channels atr' },
@@ -176,6 +186,9 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'VSTOP', category: 'volatility', placements: main, keywords: 'volatility stop atr trailing' },
   { name: 'CKS', category: 'volatility', placements: main, keywords: 'chande kroll stop atr bands' },
   { name: 'CHOP', category: 'volatility', placements: sub, keywords: 'choppiness index trend range' },
+  { name: 'SEB', category: 'volatility', placements: main, keywords: 'standard error bands linear regression channel' },
+  { name: 'BBTREND', category: 'volatility', placements: sub, keywords: 'bbtrend bollinger band trend expansion' },
+  { name: 'ADR', category: 'volatility', placements: sub, keywords: 'average daily range high low volatility' },
 
   { name: 'VOL', category: 'volume', placements: both, popularRank: 3, keywords: 'volume' },
   { name: 'VWAP', category: 'volume', placements: main, popularRank: 7, keywords: 'volume weighted average price' },
@@ -191,6 +204,11 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'ADL', category: 'volume', placements: sub, keywords: 'accumulation distribution line' },
   { name: 'EFI', category: 'volume', placements: sub, keywords: 'elder force index' },
   { name: 'VO', category: 'volume', placements: sub, keywords: 'volume oscillator fast slow percentage' },
+  { name: 'VWAPBANDS', category: 'volume', placements: main, keywords: 'vwap standard deviation bands sigma' },
+  { name: 'PVO', category: 'volume', placements: sub, keywords: 'percentage volume oscillator macd' },
+  { name: 'RVOL', category: 'volume', placements: sub, keywords: 'relative volume ratio spike' },
+  { name: 'NVI', category: 'volume', placements: sub, keywords: 'negative volume index smart money' },
+  { name: 'PVI', category: 'volume', placements: sub, keywords: 'positive volume index crowd' },
   ...CANDLE_PATTERN_ITEMS,
   ...CHART_PATTERN_ITEMS
 ]

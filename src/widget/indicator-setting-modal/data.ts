@@ -516,7 +516,70 @@ const data: Record<string, IndicatorParamConfig[]> = {
   ],
   WMA: [
     { paramNameKey: 'period', precision: 0, min: 1, default: 9 }
-  ]
+  ],
+  GMMA: [],
+  TWAP: [],
+  VWAPBANDS: [
+    { paramNameKey: 'band_1_multiplier', precision: 2, min: 0.01, default: 1 },
+    { paramNameKey: 'band_2_multiplier', precision: 2, min: 0.01, default: 2 }
+  ],
+  PIVOTHL: [
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 10 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 10 }
+  ],
+  SEB: [
+    { paramNameKey: 'period', precision: 0, min: 3, default: 21 },
+    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 2 }
+  ],
+  FVG: [
+    { paramNameKey: 'deviation_percent', precision: 2, min: 0, default: 0 },
+    { paramNameKey: 'period', precision: 0, min: 1, max: 100, default: 30 }
+  ],
+  SQZMOM: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 20 },
+    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 },
+    { paramNameKey: 'atr_period', precision: 0, min: 1, default: 20 },
+    { paramNameKey: 'multiplier', precision: 2, min: 0.01, default: 1.5 }
+  ],
+  RSIDIV: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 14 },
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 5 }
+  ],
+  BBP: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 13 }
+  ],
+  BOP: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 1 }
+  ],
+  AC: [
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 5 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 34 },
+    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 5 }
+  ],
+  BBTREND: [
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 20 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 50 },
+    { paramNameKey: 'standard_deviation', precision: 2, min: 0.01, default: 2 }
+  ],
+  PMO: [
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 35 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 20 },
+    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 10 }
+  ],
+  PVO: [
+    { paramNameKey: 'fast_period', precision: 0, min: 1, default: 12 },
+    { paramNameKey: 'slow_period', precision: 0, min: 1, default: 26 },
+    { paramNameKey: 'signal_period', precision: 0, min: 1, default: 9 }
+  ],
+  RVOL: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 20 }
+  ],
+  ADR: [
+    { paramNameKey: 'period', precision: 0, min: 1, default: 14 }
+  ],
+  NVI: [],
+  PVI: []
 }
 
 export default data
