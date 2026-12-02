@@ -48,6 +48,28 @@ export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]
             })
             .catch(() => {})
         )
+        tasks.push(
+          fetch('https://api.hyperliquid.xyz/info', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' })
+          })
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+              if (!Array.isArray(data) || data.length < 2) return
+              const ctxs = (data[1] ?? []) as Array<{ coin?: string, markPx?: string, midPx?: string, prevDayPx?: string }>
+              for (const ctx of ctxs) {
+                const coin = ctx?.coin
+                const price = Number(ctx?.midPx ?? ctx?.markPx)
+                const prev = Number(ctx?.prevDayPx)
+                if (coin && Number.isFinite(price)) {
+                  const changePct = Number.isFinite(prev) && prev > 0 ? ((price - prev) / prev) * 100 : 0
+                  next[`HYPERLIQUID:${coin}`] = { price, changePct }
+                }
+              }
+            })
+            .catch(() => {})
+        )
       }
 
       if (liveVenues.includes('BINANCE')) {

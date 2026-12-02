@@ -21,8 +21,12 @@ export const parseOhlcv = (rows: unknown[]): KLineData[] => rows
 
 export const rankSearch = (items: SymbolSearchResult[], search: string, keyOf: (r: SymbolSearchResult) => string, limit = 50): SymbolSearchResult[] =>
   items
-    .map(r => ({ r, pre: search !== '' && keyOf(r).toLowerCase().startsWith(search) }))
-    .sort((a, b) => a.pre === b.pre ? a.r.ticker.localeCompare(b.r.ticker) : (a.pre ? -1 : 1))
+    .map(r => {
+      const k = keyOf(r).toLowerCase()
+      const tier = search === '' ? 2 : (k === search || r.ticker.toLowerCase() === search ? 0 : (k.startsWith(search) || r.ticker.toLowerCase().startsWith(search) ? 1 : 2))
+      return { r, tier, vol: r.volume24h ?? 0 }
+    })
+    .sort((a, b) => a.tier - b.tier || b.vol - a.vol || a.r.ticker.localeCompare(b.r.ticker))
     .slice(0, limit)
     .map(x => x.r)
 

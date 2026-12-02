@@ -40,11 +40,13 @@ describe('binance datafeed', () => {
     expect(isSecondPeriod(BINANCE_INTERVAL_PERIODS[0])).toBe(true)
   })
 
-  it('maps symbols to USDT pairs', () => {
+  it('maps symbols to USDT pairs without corrupting resolved non-USDT quotes', () => {
     expect(toBinanceSymbol({ ticker: 'BTC' })).toBe('BTCUSDT')
     expect(toBinanceSymbol({ ticker: 'XRP' })).toBe('XRPUSDT')
     expect(toBinanceSymbol({ ticker: 'BTCUSDT' })).toBe('BTCUSDT')
     expect(toBinanceSymbol({ ticker: 'ETH/USDT' })).toBe('ETHUSDT')
+    expect(toBinanceSymbol({ ticker: 'BTCEUR', priceCurrency: 'EUR' })).toBe('BTCEUR')
+    expect(toBinanceSymbol({ ticker: 'ETHBTC', priceCurrency: 'BTC' })).toBe('ETHBTC')
   })
 })
 

@@ -14,9 +14,9 @@ export interface DatafeedConfiguration {
   exchanges: DatafeedExchange[]; symbolTypes?: DatafeedSymbolType[]; intervals?: Period[]
   supportsSearch?: boolean; searchDelayMs?: number
 }
-export interface SymbolSearchFilters { exchange?: string; type?: string; limit?: number }
+export interface SymbolSearchFilters { exchange?: string; type?: string; market?: string; subcategory?: string; limit?: number }
 export interface SymbolSearchResult {
-  ticker: string; symbol?: string; description?: string; exchange: string; market?: string; type?: string; logo?: string
+  ticker: string; symbol?: string; description?: string; exchange: string; market?: string; type?: string; subcategory?: string; volume24h?: number; logo?: string
 }
 export type SymbolResolveErrorCode = 'unknown_symbol' | 'unknown_exchange'
 export interface SymbolResolveError { name: string; code: SymbolResolveErrorCode }

@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 
-import { HL_INTERVAL_PERIODS, HyperliquidDatafeed, hlSubscription, parseCandleSnapshot, parseHlTrade, toHlInterval, parseHlUniverse, hlPricePrecision } from './hyperliquid'
+import { HL_INTERVAL_PERIODS, HyperliquidDatafeed, hlSubscription, parseCandleSnapshot, parseHlTrade, toHlInterval, parseHlUniverse, parseHlSpotMeta, parseHlAllPerpMetas, parseHlOutcomeMeta, hlPricePrecision } from './hyperliquid'
 import { barsFromTrades, isSecondPeriod } from './tradeBars'
 
 // https://api.hyperliquid.xyz/info candleSnapshot rows are objects
@@ -95,6 +95,38 @@ describe('hyperliquid metadata (search/resolve)', () => {
     expect(hlPricePrecision(0)).toBe(6)
     expect(hlPricePrecision(8)).toBe(0)
   })
+
+  it('parses spotMeta, HIP-3 allPerpMetas, and outcomeMeta into categorized catalog entries', () => {
+    const spot = parseHlSpotMeta({
+      tokens: [{ index: 0, name: 'USDC', szDecimals: 8 }, { index: 1, name: 'PURR', szDecimals: 0 }, { index: 150, name: 'HYPE', szDecimals: 2, fullName: 'Hyperliquid' }],
+      universe: [{ name: 'PURR/USDC', tokens: [1, 0] }, { name: '@107', tokens: [150, 0] }]
+    })
+    expect(spot.map(s => [s.ticker, s.display, s.market, s.subcategory])).toEqual([
+      ['PURR/USDC', 'PURR/USDC', 'spot', 'USDC'],
+      ['@107', 'HYPE/USDC', 'spot', 'USDC']
+    ])
+
+    const perps = parseHlAllPerpMetas(
+      [{ universe: [{ name: 'BTC', szDecimals: 5 }] }, { universe: [{ name: 'xyz:NVDA', szDecimals: 3 }] }],
+      [null, { name: 'xyz', fullName: 'XYZ' }]
+    )
+    expect(perps.map(p => [p.ticker, p.market, p.subcategory])).toEqual([
+      ['BTC', 'perp', undefined],
+      ['xyz:NVDA', 'hip3', 'XYZ']
+    ])
+
+    const outcomes = parseHlOutcomeMeta({
+      outcomes: [
+        { outcome: 53892, name: 'template:priceTouch', description: 'perp:HYPE|target:80|time:20270101-0000', sideSpecs: [{ name: 'template:Yes' }, { name: 'template:No' }], quoteToken: 'USDC', venue: 'out' },
+        { outcome: 1488, name: 'template:sportsTournamentParticipant', description: 'participant:Buffalo Bills', sideSpecs: [{ name: 'Yes' }, { name: 'No' }], quoteToken: 'USDC' }
+      ]
+    })
+    expect(outcomes.catalog.map(o => [o.ticker, o.market, o.subcategory])).toEqual([
+      ['#538920', 'outcome', 'Crypto'],
+      ['#14880', 'outcome', 'Sports']
+    ])
+    expect(outcomes.byTicker.has('#538921')).toBe(true)
+  })
 })
 
 describe('hyperliquid calendar periods', () => {
@@ -171,5 +203,22 @@ describe('hyperliquid calendar periods', () => {
     expect(study).toEqual([monday])
     expect(chart).toEqual([monday, monday + 86_400_000])
     expect(socket.sent).toHaveLength(0) // the chart still needs the venue stream
+  })
+
+  it('formats pipe-delimited sports match outcomes and interpolates side templates', () => {
+    const { catalog, byTicker } = parseHlOutcomeMeta({
+      outcomes: [{
+        outcome: 42,
+        name: 'template:sportsMatch',
+        description: 'competition:NFL|contestType:Match|participantA:Minnesota Vikings|participantB:Carolina Panthers|shortNameA:MIN|shortNameB:CAR|sport:Football|stage:Regular Season',
+        sideSpecs: [{ name: '{shortNameA}' }, { name: '{shortNameB}' }],
+        quoteToken: 'USDC'
+      }]
+    })
+    expect(catalog).toHaveLength(1)
+    expect(catalog[0].display).toBe('MIN vs CAR (NFL) · MIN')
+    expect(catalog[0].description).toBe('Minnesota Vikings vs Carolina Panthers · Regular Season')
+    expect(catalog[0].subcategory).toBe('Sports')
+    expect(byTicker.get('#421')?.display).toBe('MIN vs CAR (NFL) · CAR')
   })
 })

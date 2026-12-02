@@ -8,15 +8,19 @@ import { SymbolSearchModal } from './SymbolSearchModal'
 import { WatchlistPanel } from './WatchlistPanel'
 import { useWatchlistPrices } from './useWatchlistPrices'
 import {
+  DEFAULT_WATCHLIST,
   extractBaseTicker,
+  formatPrice,
   INITIAL_VENUE,
   initialSymbol,
   LAYOUT_SPECS,
   PERIODS,
   QUICK_RANGES,
+  readRecents,
   readUiPrefs,
   readWatchlist,
   readWorkspace,
+  saveRecents,
   saveUiPrefs,
   saveWatchlist,
   VENUES,
@@ -69,6 +73,7 @@ export function SuperchartsPage () {
   const [activePane, setActivePane] = useState(0)
   const [activeVenue, setActiveVenue] = useState<Venue>(INITIAL_VENUE)
   const [activeBase, setActiveBase] = useState('BTC')
+  const [activeLabel, setActiveLabel] = useState('BTC-PERP')
   const [activeSymbolId, setActiveSymbolId] = useState('HYPERLIQUID:BTC')
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(initialSaved?.layout ?? '1x1')
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false)
@@ -80,7 +85,8 @@ export function SuperchartsPage () {
   const [clockUtc, setClockUtc] = useState(initialUi.clockUtc)
   const [clockText, setClockText] = useState(() => formatClock(new Date(), initialUi.clockUtc))
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>(() => readWatchlist())
-  const [searchModal, setSearchModal] = useState<{ open: boolean, mode: 'switch' | 'add-watchlist' }>({ open: false, mode: 'switch' })
+  const [recents, setRecents] = useState<WatchlistItem[]>(() => readRecents())
+  const [searchModal, setSearchModal] = useState<{ open: boolean, mode: 'switch' | 'add-watchlist', initialQuery?: string }>({ open: false, mode: 'switch' })
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [activeRange, setActiveRange] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -100,6 +106,11 @@ export function SuperchartsPage () {
   layoutModeRef.current = layoutMode
   const themeRef = useRef(theme)
   themeRef.current = theme
+
+  const watchlistRef = useRef(watchlist)
+  watchlistRef.current = watchlist
+  const activeSymbolIdRef = useRef(activeSymbolId)
+  activeSymbolIdRef.current = activeSymbolId
 
   const quotes = useWatchlistPrices(watchlist, liveVenues)
   const watchlistIds = useMemo(() => new Set(watchlist.map(i => i.id)), [watchlist])
@@ -156,7 +167,26 @@ export function SuperchartsPage () {
         setShortcutsOpen(false)
         return
       }
-      if (inInput || e.metaKey || e.ctrlKey || e.altKey) return
+      if (inInput) return
+      if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault()
+        const reachable = watchlistRef.current.filter(i => liveVenuesRef.current.size === 0 || liveVenuesRef.current.has(i.exchange))
+        if (reachable.length > 0) {
+          const curIdx = reachable.findIndex(i => i.id.toUpperCase() === activeSymbolIdRef.current.toUpperCase())
+          const delta = e.key === 'ArrowDown' ? 1 : -1
+          const next = reachable[(curIdx < 0 ? 0 : curIdx + delta + reachable.length) % reachable.length]
+          const target = chartsRef.current[activePaneRef.current] ?? chartsRef.current[0]
+          if (target && next) {
+            target.setSymbol(next.id)
+            const v = VENUES.find(x => x.key === next.exchange)
+            if (v) setActiveVenue(v)
+            setActiveBase(next.base)
+            setActiveSymbolId(next.id.toUpperCase())
+          }
+        }
+        return
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
 
       if (e.key.toLowerCase() === 'w') {
         e.preventDefault()
@@ -213,10 +243,12 @@ export function SuperchartsPage () {
     if (!resolved?.exchange) return
     const ex = resolved.exchange.toUpperCase()
     const venue = VENUES.find(v => v.key === ex)
-    const base = extractBaseTicker(resolved.shortName ?? resolved.ticker)
+    const label = resolved.shortName ?? resolved.name ?? resolved.ticker
+    const base = extractBaseTicker(label)
     const symId = `${ex}:${resolved.ticker}`
     if (venue && venue.key !== activeVenueRef.current.key) setActiveVenue(venue)
     if (base !== activeBaseRef.current) setActiveBase(base)
+    setActiveLabel(prev => (prev === label ? prev : label))
     setActiveSymbolId(prev => (prev === symId ? prev : symId))
   }, [])
 
@@ -420,20 +452,71 @@ export function SuperchartsPage () {
   const getTargetChart = (): KLineChartPro | undefined =>
     chartsRef.current[activePaneRef.current] ?? chartsRef.current[0]
 
-  const applyQualifiedSymbol = (qualified: string) => {
+  const recordRecent = (item: WatchlistItem) => {
+    setRecents(prev => {
+      const next = [item, ...prev.filter(x => x.id.toUpperCase() !== item.id.toUpperCase())].slice(0, 8)
+      saveRecents(next)
+      return next
+    })
+  }
+
+  const applyQualifiedSymbol = (qualified: string, recentItem?: WatchlistItem) => {
     const target = getTargetChart()
     if (!target) return
     target.setSymbol(qualified)
-    const [ex, rawTicker = ''] = qualified.split(':')
-    const venue = VENUES.find(v => v.key === ex?.toUpperCase())
+    const sep = qualified.indexOf(':')
+    const ex = sep > 0 ? qualified.slice(0, sep) : 'HYPERLIQUID'
+    const rawTicker = sep > 0 ? qualified.slice(sep + 1) : qualified
+    const exUpper = ex.toUpperCase() as Venue['key']
+    const venue = VENUES.find(v => v.key === exUpper)
+    const base = recentItem?.base ?? extractBaseTicker(rawTicker)
     if (venue) setActiveVenue(venue)
-    setActiveBase(extractBaseTicker(rawTicker))
+    setActiveBase(base)
+    setActiveLabel(recentItem?.name && (rawTicker.startsWith('#') || rawTicker.startsWith('@')) ? recentItem.base : (rawTicker.includes(':') || rawTicker.includes('/') ? rawTicker : (venue ? venue.formatPair(base) : rawTicker)))
     setActiveSymbolId(qualified.toUpperCase())
+    recordRecent(recentItem ?? {
+      id: `${exUpper}:${rawTicker}`,
+      exchange: exUpper,
+      ticker: rawTicker,
+      base,
+      name: venue ? `${base} (${venue.label})` : rawTicker
+    })
     saveWorkspace()
   }
 
-  const selectVenue = (venue: Venue) => {
+  const selectVenue = async (venue: Venue) => {
     if (!liveVenuesRef.current.has(venue.key) && liveVenuesRef.current.size > 0) return
+    if (venue.key === activeVenue.key) return
+    const feed = feedRef.current
+    if (feed?.searchSymbols) {
+      try {
+        const matches = await feed.searchSymbols(activeBase, { exchange: venue.key })
+        const exact = matches.find(m => m.ticker.toUpperCase() === `${activeBase}USDT` || m.ticker.toUpperCase() === activeBase)
+          ?? matches.find(m => m.ticker.toUpperCase() === `${activeBase}USDC`)
+          ?? matches.find(m => extractBaseTicker(m.ticker).replace(/^1000|^K/, '') === activeBase.replace(/^1000|^K/, '') && m.ticker.toUpperCase().endsWith('USDT'))
+          ?? matches.find(m => extractBaseTicker(m.symbol ?? m.ticker) === activeBase)
+        if (exact) {
+          applyQualifiedSymbol(`${venue.key}:${exact.ticker}`, {
+            id: `${venue.key}:${exact.ticker}`,
+            exchange: venue.key,
+            ticker: exact.ticker,
+            base: extractBaseTicker(exact.symbol ?? exact.ticker),
+            name: exact.description ?? exact.symbol ?? exact.ticker
+          })
+          return
+        }
+        setStatus({ text: `${activeBase} not listed on ${venue.label} — ⌘K to search`, kind: 'error' })
+        setTimeout(() => {
+          setStatus(prev => prev.kind === 'error'
+            ? {
+              text: liveVenuesRef.current.size ? `LIVE · ${liveVenuesRef.current.size} ${liveVenuesRef.current.size === 1 ? 'VENUE' : 'VENUES'}` : 'SIMULATED',
+              kind: liveVenuesRef.current.size > 0 ? 'live' : 'simulated'
+            }
+            : prev)
+        }, 3200)
+        return
+      } catch {}
+    }
     applyQualifiedSymbol(venue.nameFor(activeBase))
   }
 
@@ -494,6 +577,36 @@ export function SuperchartsPage () {
     })
   }
 
+  const reorderWatchlistItem = (fromId: string, toId: string) => {
+    setWatchlist(prev => {
+      const fromIdx = prev.findIndex(x => x.id === fromId)
+      const toIdx = prev.findIndex(x => x.id === toId)
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev
+      const next = prev.slice()
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
+      saveWatchlist(next)
+      return next
+    })
+  }
+
+  const resetWatchlist = () => {
+    setWatchlist(DEFAULT_WATCHLIST)
+    saveWatchlist(DEFAULT_WATCHLIST)
+  }
+
+  const toggleActiveInWatchlist = () => {
+    const sep = activeSymbolId.indexOf(':')
+    const rawTicker = sep > 0 ? activeSymbolId.slice(sep + 1) : activeBase
+    toggleWatchlistItem({
+      id: activeSymbolId,
+      exchange: activeVenue.key,
+      ticker: rawTicker,
+      base: activeLabel,
+      name: `${activeLabel} (${activeVenue.label})`
+    })
+  }
+
   const openWorkspaces = () => {
     openWorkspaceModal({
       theme,
@@ -539,21 +652,41 @@ export function SuperchartsPage () {
 
           <span className="sc-sep" aria-hidden="true" />
 
-          {/* Unified Symbol Search Trigger */}
-          <button
-            type="button"
-            className="sc-symbol-trigger"
-            onClick={() => setSearchModal({ open: true, mode: 'switch' })}
-            title="Search symbols across all exchanges (Ctrl/⌘K)"
-          >
-            <svg className="sc-trigger-ico" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <line x1="10.6" y1="10.6" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-            <span className="sc-trigger-pair">{activeVenue.formatPair(activeBase)}</span>
-            <span className="sc-trigger-venue">{activeVenue.shortLabel}</span>
-            <kbd className="sc-trigger-kbd">⌘K</kbd>
-          </button>
+          {/* Unified Symbol Search Trigger + Active Quote + Watchlist Star */}
+          <div className="sc-symbol-cluster">
+            <button
+              type="button"
+              className="sc-symbol-trigger"
+              onClick={() => setSearchModal({ open: true, mode: 'switch' })}
+              title="Search symbols across all exchanges (Ctrl/⌘K)"
+            >
+              <svg className="sc-trigger-ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <line x1="10.6" y1="10.6" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+              <span className="sc-trigger-pair">{activeLabel}</span>
+              <span className="sc-trigger-venue">{activeVenue.shortLabel}</span>
+              {quotes[activeSymbolId] && (
+                <span className="sc-trigger-quote">
+                  <span className="sc-trigger-px">{formatPrice(quotes[activeSymbolId].price)}</span>
+                  <span className={`sc-trigger-chg ${quotes[activeSymbolId].changePct >= 0 ? 'up' : 'down'}`}>
+                    {quotes[activeSymbolId].changePct >= 0 ? '+' : ''}{quotes[activeSymbolId].changePct.toFixed(2)}%
+                  </span>
+                </span>
+              )}
+              <kbd className="sc-trigger-kbd">⌘K</kbd>
+            </button>
+            <button
+              type="button"
+              className={`sc-trigger-star${watchlistIds.has(activeSymbolId) ? ' active' : ''}`}
+              aria-pressed={watchlistIds.has(activeSymbolId)}
+              aria-label={watchlistIds.has(activeSymbolId) ? 'Remove active symbol from watchlist' : 'Add active symbol to watchlist'}
+              title={watchlistIds.has(activeSymbolId) ? 'In watchlist (click to remove)' : 'Add current symbol to watchlist'}
+              onClick={toggleActiveInWatchlist}
+            >
+              {watchlistIds.has(activeSymbolId) ? '★' : '☆'}
+            </button>
+          </div>
 
           <span className="sc-sep" aria-hidden="true" />
 
@@ -564,20 +697,22 @@ export function SuperchartsPage () {
               const pending = !live && discovering
               const fallback = !live && !discovering && liveVenues.length === 0 && venue.key === INITIAL_VENUE.key
               const clickable = live || fallback
+              const isActive = venue.key === activeVenue.key
               const cls = [
                 'sc-chip',
                 'exchange',
                 live ? 'live' : pending ? 'pending' : 'disabled',
-                venue.key === activeVenue.key ? 'active' : ''
+                isActive ? 'active' : ''
               ].filter(Boolean).join(' ')
               if (clickable) {
                 return (
                   <button
                     key={venue.key}
                     type="button"
+                    aria-pressed={isActive}
                     className={cls}
-                    title={`Switch active pane to ${venue.label}`}
-                    onClick={() => selectVenue(venue)}
+                    title={isActive ? `${venue.label} (active)` : `Switch active pane to ${venue.label}`}
+                    onClick={() => { void selectVenue(venue) }}
                   >
                     <span className="sc-dot" aria-hidden="true" />
                     {venue.label}
@@ -724,9 +859,11 @@ export function SuperchartsPage () {
             quotes={quotes}
             activeSymbolId={activeSymbolId}
             liveVenues={liveVenues}
-            onSelect={item => applyQualifiedSymbol(item.id)}
+            onSelect={item => applyQualifiedSymbol(item.id, item)}
             onRemove={removeWatchlistItem}
-            onOpenAdd={() => setSearchModal({ open: true, mode: 'add-watchlist' })}
+            onReorder={reorderWatchlistItem}
+            onReset={resetWatchlist}
+            onOpenAdd={initialQuery => setSearchModal({ open: true, mode: 'add-watchlist', initialQuery })}
             onClose={() => setWatchlistOpen(false)}
           />
         )}
@@ -789,10 +926,13 @@ export function SuperchartsPage () {
       <SymbolSearchModal
         open={searchModal.open}
         mode={searchModal.mode}
+        initialQuery={searchModal.initialQuery}
         feed={feedRef.current}
         liveVenues={liveVenues}
         watchlistIds={watchlistIds}
-        onClose={() => setSearchModal(s => ({ ...s, open: false }))}
+        recents={recents}
+        quotes={quotes}
+        onClose={() => setSearchModal(s => ({ ...s, open: false, initialQuery: undefined }))}
         onSelectSymbol={applyQualifiedSymbol}
         onToggleWatchlist={toggleWatchlistItem}
       />
@@ -808,6 +948,7 @@ export function SuperchartsPage () {
             <div className="sc-shortcuts-list">
               <div className="sc-shortcut-row"><span>Symbol Search (all exchanges)</span><span><kbd>Ctrl/⌘</kbd> <kbd>K</kbd></span></div>
               <div className="sc-shortcut-row"><span>Chart Quick Search</span><span><kbd>/</kbd></span></div>
+              <div className="sc-shortcut-row"><span>Next / Prev watchlist symbol</span><span><kbd>Alt</kbd> <kbd>↑</kbd>/<kbd>↓</kbd></span></div>
               <div className="sc-shortcut-row"><span>Toggle Watchlist sidebar</span><span><kbd>W</kbd></span></div>
               <div className="sc-shortcut-row"><span>Undo / Redo drawings &amp; layout</span><span><kbd>Ctrl/⌘</kbd> <kbd>Z</kbd></span></div>
               <div className="sc-shortcut-row"><span>Delete selected drawing</span><span><kbd>Del</kbd> / <kbd>⌫</kbd></span></div>

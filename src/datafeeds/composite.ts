@@ -64,7 +64,17 @@ export function createCompositeDatafeed (routes: CompositeRoute[] = []): Composi
         else fails++
       }
       if (fails === capable.length && capable.length > 0) throw (settled.find(r => r.status === 'rejected') as PromiseRejectedResult).reason
-      return [...merged.values()].slice(0, filters?.limit ?? 50)
+      const out = [...merged.values()]
+      if (out.some(x => (x.volume24h ?? 0) > 0)) {
+        const q = query.trim().toLowerCase()
+        const tier = (r: SymbolSearchResult) => {
+          if (!q) return 2
+          const k = (r.symbol ?? r.ticker).toLowerCase(), t = r.ticker.toLowerCase()
+          return k === q || t === q ? 0 : (k.startsWith(q) || t.startsWith(q) ? 1 : 2)
+        }
+        out.sort((a, b) => tier(a) - tier(b) || (b.volume24h ?? 0) - (a.volume24h ?? 0))
+      }
+      return out.slice(0, filters?.limit ?? 50)
     },
     async resolveSymbol (name: string) {
       const parsed = parseSymbolName(name)

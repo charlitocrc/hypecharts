@@ -9,8 +9,11 @@ const HISTORY_PAGE_SIZE = 500
 const REST_BASE = { spot: 'https://api.binance.com', usdm: 'https://fapi.binance.com' } as const
 const REST_PATH = { spot: '/api/v3/klines', usdm: '/fapi/v1/klines' } as const
 const AGG_TRADES_PATH = { spot: '/api/v3/aggTrades', usdm: '/fapi/v1/aggTrades' } as const
-const EXCHANGE_INFO_PATH = { spot: '/api/v3/exchangeInfo', usdm: '/fapi/v1/exchangeInfo' } as const
+const EXCHANGE_INFO_PATH = { spot: '/api/v3/exchangeInfo?symbolStatus=TRADING&permissions=SPOT', usdm: '/fapi/v1/exchangeInfo' } as const
+const TICKER_24HR_PATH = { spot: '/api/v3/ticker/24hr?type=MINI', usdm: '/fapi/v1/ticker/24hr' } as const
 const WS_BASE = { spot: 'wss://stream.binance.com:9443', usdm: 'wss://fstream.binance.com' } as const
+const QUOTE_RANK: Record<string, number> = { USDT: 0, USDC: 1, FDUSD: 2, BTC: 3, ETH: 4, EUR: 5 }
+const USD_QUOTES = new Set(['USDT', 'USDC', 'FDUSD', 'USD1', 'TUSD', 'DAI', 'USDP', 'BUSD'])
 
 export type BinanceMarket = keyof typeof REST_BASE
 export const BINANCE_EXCHANGE = 'BINANCE'
@@ -27,7 +30,8 @@ export const parseKlines = parseOhlcv
 
 export const toBinanceSymbol = (symbol: SymbolInfo, _market: BinanceMarket = 'spot'): string =>
   symbol.ticker.includes('/') ? symbol.ticker.replace('/', '')
-    : symbol.ticker.endsWith('USDT') || symbol.ticker.endsWith('USDC') ? symbol.ticker : `${symbol.ticker}USDT`
+    : (symbol.priceCurrency && symbol.ticker.endsWith(symbol.priceCurrency)) || symbol.ticker.endsWith('USDT') || symbol.ticker.endsWith('USDC')
+      ? symbol.ticker : `${symbol.ticker}USDT`
 
 export const parseTradeMessage = (msg: Record<string, unknown>): TradeTick | null => {
   const price = Number(msg?.p), size = Number(msg?.q), time = Number(msg?.T)
@@ -46,7 +50,7 @@ export const precisionFromStep = (step: string): number => {
 }
 
 export interface BinanceSymbolMeta {
-  ticker: string; base: string; quote: string; pricePrecision: number; volumePrecision: number; minPriceDelta: number
+  ticker: string; base: string; quote: string; pricePrecision: number; volumePrecision: number; minPriceDelta: number; volume24h?: number
 }
 
 export function parseExchangeInfo (info: unknown, market: BinanceMarket): BinanceSymbolMeta[] {
@@ -85,16 +89,23 @@ export class BinanceDatafeed implements Datafeed {
   constructor (private market: BinanceMarket = 'spot') {}
 
   config (): Promise<DatafeedConfiguration> {
-    return Promise.resolve({ exchanges: [{ key: BINANCE_EXCHANGE, name: 'Binance', markets: [this.market] }], symbolTypes: [{ key: 'crypto' }], intervals: BINANCE_INTERVAL_PERIODS, searchDelayMs: 250 })
+    const marketKey = this.market === 'usdm' ? 'perp' : 'spot'
+    return Promise.resolve({ exchanges: [{ key: BINANCE_EXCHANGE, name: 'Binance', markets: [marketKey] }], symbolTypes: [{ key: marketKey }], intervals: BINANCE_INTERVAL_PERIODS, searchDelayMs: 250 })
   }
 
   searchSymbols (query: string, filters?: SymbolSearchFilters): Promise<SymbolSearchResult[]> {
-    if (filters?.exchange !== undefined && filters.exchange !== BINANCE_EXCHANGE) return Promise.resolve([])
+    if (filters?.exchange !== undefined && filters.exchange.toUpperCase() !== BINANCE_EXCHANGE) return Promise.resolve([])
+    const marketKey = this.market === 'usdm' ? 'perp' : 'spot'
+    const mFilter = (filters?.market ?? filters?.type)?.toLowerCase()
+    if (mFilter && mFilter !== 'crypto' && mFilter !== marketKey && mFilter !== this.market) return Promise.resolve([])
+    const subFilter = filters?.subcategory?.toLowerCase()
     return this.loadMetadata().then(meta => {
       const q = query.trim().toLowerCase()
-      const matched = meta.filter(m => !q || m.ticker.toLowerCase().includes(q) || m.base.toLowerCase().includes(q))
-        .map(m => ({ ticker: m.ticker, symbol: m.base, description: `${m.base} / ${m.quote}`, exchange: BINANCE_EXCHANGE, market: this.market, type: 'crypto' }))
-      return rankSearch(matched, q, r => r.symbol ?? '', filters?.limit)
+      const matched = meta
+        .filter(m => (!subFilter || m.quote.toLowerCase() === subFilter) && (!q || m.ticker.toLowerCase().includes(q) || m.base.toLowerCase().includes(q)))
+        .sort((a, b) => (b.volume24h ?? 0) - (a.volume24h ?? 0) || (QUOTE_RANK[a.quote] ?? 9) - (QUOTE_RANK[b.quote] ?? 9) || a.ticker.localeCompare(b.ticker))
+        .map(m => ({ ticker: m.ticker, symbol: `${m.base}/${m.quote}`, description: `${m.base} / ${m.quote}`, exchange: BINANCE_EXCHANGE, market: marketKey, type: marketKey, subcategory: m.quote, volume24h: m.volume24h }))
+      return rankSearch(matched, q, r => r.ticker, filters?.limit)
     })
   }
 
@@ -103,7 +114,8 @@ export class BinanceDatafeed implements Datafeed {
     if (parsed.exchange !== undefined && parsed.exchange !== BINANCE_EXCHANGE) return Promise.reject({ name, code: 'unknown_exchange' })
     const upper = parsed.ticker.toUpperCase()
     return this.loadMetadata().then(list => {
-      const m = list.find(c => c.ticker === upper || c.base === upper)
+      const m = list.find(c => c.ticker === upper)
+        ?? list.filter(c => c.base === upper).sort((a, b) => (QUOTE_RANK[a.quote] ?? 9) - (QUOTE_RANK[b.quote] ?? 9))[0]
       if (!m) return Promise.reject({ name, code: 'unknown_symbol' })
       return {
         ticker: m.ticker, name: `${m.base}/${m.quote}`, shortName: m.base, description: `${m.base} / ${m.quote}`,
@@ -115,9 +127,19 @@ export class BinanceDatafeed implements Datafeed {
   }
 
   private loadMetadata (): Promise<BinanceSymbolMeta[]> {
-    this.metadata ??= fetchJson(`${REST_BASE[this.market]}${EXCHANGE_INFO_PATH[this.market]}`, 'Binance exchangeInfo')
-      .then(info => parseExchangeInfo(info, this.market))
-      .catch(err => { this.metadata = null; throw err })
+    this.metadata ??= Promise.all([
+      fetchJson(`${REST_BASE[this.market]}${EXCHANGE_INFO_PATH[this.market]}`, 'Binance exchangeInfo'),
+      fetchJson(`${REST_BASE[this.market]}${TICKER_24HR_PATH[this.market]}`, 'Binance 24hr').catch(() => [])
+    ]).then(([info, tickers]) => {
+      const vol = new Map<string, number>()
+      if (Array.isArray(tickers)) {
+        for (const t of tickers as any[]) {
+          const qv = Number(t?.quoteVolume)
+          if (typeof t?.symbol === 'string' && Number.isFinite(qv)) vol.set(t.symbol, qv)
+        }
+      }
+      return parseExchangeInfo(info, this.market).map(m => ({ ...m, volume24h: USD_QUOTES.has(m.quote) ? vol.get(m.ticker) : undefined }))
+    }).catch(err => { this.metadata = null; throw err })
     return this.metadata
   }
 

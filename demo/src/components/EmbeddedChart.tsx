@@ -410,25 +410,39 @@ export function EmbeddedChart () {
     })
   }
 
+  const openChartSearch = () => {
+    const btn = containerRef.current?.querySelector<HTMLElement>('.klinecharts-pro-period-bar .item.symbol')
+    btn?.click()
+  }
+
   return (
     <section id="chart-section" className="chart-section">
       <div className="wrap">
         <div className="chart-frame">
           <div className="chart-toolbar">
-            <div className="toolbar-group" aria-label="Symbol">
+            <div className="toolbar-group" role="group" aria-label="Symbol">
               {ASSETS.map((asset, i) => (
                 <button
                   key={asset.ticker}
                   type="button"
+                  aria-pressed={i === activeAssetIndex}
                   className={`chip${i === activeAssetIndex ? ' active' : ''}`}
                   onClick={() => selectAsset(i)}
                 >
                   {activeVenue.chipLabel(asset)}
                 </button>
               ))}
+              <button
+                type="button"
+                className="chip"
+                title="Search any symbol across exchanges (/)"
+                onClick={openChartSearch}
+              >
+                ⌕ Search
+              </button>
             </div>
 
-            <div className="toolbar-group" aria-label="Exchange">
+            <div className="toolbar-group" role="group" aria-label="Exchange">
               {VENUES.map(venue => {
                 const live = venue.integrated && liveVenues.includes(venue.key)
                 const pending = venue.integrated && !live && discovering
@@ -438,6 +452,7 @@ export function EmbeddedChart () {
                     <button
                       key={venue.key}
                       type="button"
+                      aria-pressed={active}
                       className={`chip exchange live${active ? ' active' : ''}`}
                       aria-label={`Switch to ${venue.label}`}
                       onClick={() => selectVenue(venue)}

@@ -6,6 +6,7 @@ export interface Venue {
   label: string
   shortLabel: string
   badge: string
+  markets: Array<'perp' | 'spot' | 'hip3' | 'outcome'>
   nameFor: (baseTicker: string) => string
   formatPair: (baseTicker: string) => string
 }
@@ -16,6 +17,7 @@ export const VENUES: Venue[] = [
     label: 'Hyperliquid',
     shortLabel: 'HL',
     badge: 'PERP',
+    markets: ['perp', 'spot', 'hip3', 'outcome'],
     nameFor: base => `HYPERLIQUID:${base}`,
     formatPair: base => `${base}-PERP`
   },
@@ -24,6 +26,7 @@ export const VENUES: Venue[] = [
     label: 'Binance Spot',
     shortLabel: 'BINANCE',
     badge: 'SPOT',
+    markets: ['spot'],
     nameFor: base => `BINANCE:${base}USDT`,
     formatPair: base => `${base}/USDT`
   },
@@ -32,6 +35,7 @@ export const VENUES: Venue[] = [
     label: 'Binance Futures',
     shortLabel: 'BINANCE-F',
     badge: 'PERP',
+    markets: ['perp'],
     nameFor: base => `BINANCE_FUTURES:${base}USDT`,
     formatPair: base => `${base}USDT.P`
   }
@@ -118,6 +122,7 @@ export const initialSymbol: SymbolInfo = {
 
 export const WORKSPACE_KEY = 'hypecharts-supercharts:workspace-v1'
 export const WATCHLIST_KEY = 'hypecharts-supercharts:watchlist-v1'
+export const RECENTS_KEY = 'hypecharts-supercharts:recents-v1'
 export const UI_PREFS_KEY = 'hypecharts-supercharts:ui-v1'
 
 export interface SavedCell { symbol?: string, period?: string, state?: ChartWorkspaceState }
@@ -156,6 +161,23 @@ export function readWatchlist (): WatchlistItem[] {
 export function saveWatchlist (items: WatchlistItem[]): void {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(items))
+  } catch {}
+}
+
+export function readRecents (): WatchlistItem[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as WatchlistItem[]
+    return Array.isArray(parsed) ? parsed.slice(0, 8) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveRecents (items: WatchlistItem[]): void {
+  try {
+    localStorage.setItem(RECENTS_KEY, JSON.stringify(items.slice(0, 8)))
   } catch {}
 }
 
