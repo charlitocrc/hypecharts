@@ -2,6 +2,7 @@ import { IndicatorSeries, type IndicatorTemplate, type YAxis } from 'klinecharts
 import type { KLineData } from 'klinecharts'
 import { type ProfileRow, buildVolumeProfile, UTC_DAY } from '../volumeProfile'
 import { type ProfileSource } from '../profileData'
+import { sliceByTimestampRange } from '../binarySearch'
 import { positiveInt, positiveNumber } from './math'
 
 export const profileSettings = (calcParams: unknown[], defaultWidth: number) => ({
@@ -80,7 +81,7 @@ const groupsFor = (owner: object, data: KLineData[], source: ProfileSource | und
   for (const [start, end] of ranges.slice(-Math.max(1, Math.floor(6000 / rows)))) {
     const left = data[start].timestamp
     const right = data[end + 1]?.timestamp ?? Infinity
-    const bars = input.filter(bar => bar.timestamp >= left && bar.timestamp < right)
+    const bars = sliceByTimestampRange(input, left, right)
     const result = buildVolumeProfile(bars, rows, valueArea)
     if (result.profile && result.maxVolume) groups.push({ from: start, to: end, profile: result.profile, maxVolume: result.maxVolume })
   }

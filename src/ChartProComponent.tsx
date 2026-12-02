@@ -21,8 +21,9 @@ import {
   setMaxPixelRatio
 } from 'klinecharts'
 
-import lodashSet from 'lodash/set'
-import lodashClone from 'lodash/cloneDeep'
+import { setByPath, deepClone } from './objectUtils'
+import { sliceByTimestampRange } from './binarySearch'
+import { FlowLoopController, buildCarryForwardBars } from './realtimeController'
 
 import { SelectDataSourceItem, Loading, Empty, Button } from './component'
 
@@ -1325,9 +1326,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     const list = widget.getDataList()
     const start = divergenceIndex(list, next)
     if (start === null) return
-    // ponytail: klinecharts has no remove API; trimming its live array and re-pushing avoids applyNewData snapping the viewport to realtime
-    list.splice(start)
-    next.slice(start).forEach(item => widget!.updateData(item))
+    if (widget.updateDataBatch) {
+      widget.updateDataBatch(next.slice(start), start)
+    } else {
+      list.splice(start)
+      next.slice(start).forEach(item => widget!.updateData(item))
+    }
   }
 
   // Trade streams fire per trade — dozens of times per second on liquid
@@ -1339,20 +1343,35 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   let realtimeUpdateTimer: Nullable<ReturnType<typeof setTimeout>> = null
   let realtimeUpdateDirty = false
   let realtimeScrollPending = false
+  let realtimeLastTimestamp: number | undefined
 
   const flushRealtimeUpdate = () => {
     realtimeUpdateTimer = null
     if (!realtimeUpdateDirty || !widget) return
     realtimeUpdateDirty = false
+    const type = untrack(candleType)
     const last = rawData[rawData.length - 1]
-    if (last) widget.updateData(last)
+    const updatedTs = realtimeLastTimestamp ?? last?.timestamp
+    realtimeLastTimestamp = undefined
+    if (!isSynthetic(type)) {
+      if (last) widget.updateData(last)
+    } else if (type === 'heikin_ashi') {
+      if (last) {
+        const list = widget.getDataList()
+        const tail = list[list.length - 1]
+        const previous = tail?.timestamp === last.timestamp ? list[list.length - 2] : tail
+        widget.updateData(heikinAshiBar(last, previous))
+      }
+    } else {
+      syncBricks(transformBars(type, rawData, boxSize))
+    }
     if (realtimeScrollPending) {
       realtimeScrollPending = false
       // Keep the right edge pinned while the user is following it; scrolling
       // away has already cleared followLive via OnVisibleRangeChange.
       if (followLive) widget.scrollToRealTime()
     }
-    refreshDataDrawings()
+    refreshDataDrawings(true, updatedTs)
   }
 
   const scheduleRealtimeUpdate = () => {
@@ -1365,6 +1384,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const resetRealtimeQueue = () => {
     realtimeUpdateDirty = false
     realtimeScrollPending = false
+    realtimeLastTimestamp = undefined
     if (realtimeUpdateTimer !== null) {
       clearTimeout(realtimeUpdateTimer)
       realtimeUpdateTimer = null
@@ -1373,59 +1393,49 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   }
 
   // ---- 1s flow: the line walks the chart in real time ---------------------
-  // On second periods the right edge glides continuously. Each frame grows
-  // the series to the current second (carry-forward closes — a straight line
-  // when no trades print, curving when they do) and slides the right gap
-  // through the fraction of the second elapsed, so the newest point travels
-  // smoothly into its slot instead of popping once per bucket.
-  let flowFrame: number | null = null
+  // On second periods the right edge glides continuously. Demand-driven: the
+  // animation loop only runs while actively following a live second-period chart.
   let flowBaseGap: number | null = null
-  let flowStyleActive = false
 
-  const flowTick = () => {
-    flowFrame = requestAnimationFrame(flowTick)
-    if (!widget) return
-    const active = !loadingVisible() && dataState() === 'ok' && isLineLockedPeriod(untrack(period)) && followLive && !document.hidden
-    if (active !== flowStyleActive) {
-      flowStyleActive = active
+  const flowLoop = new FlowLoopController({
+    isActive: () => !!widget && !loadingVisible() && dataState() === 'ok' && isLineLockedPeriod(untrack(period)) && followLive && !document.hidden,
+    onActiveChange: (active) => {
       // Tells the vendor's candle-area view to draw the line past the newest
       // bar toward the right margin (the virtual pen tip).
-      widget.setStyles({ flowLine: active })
-    }
-    if (!active) return
-    const timeScale = (widget as unknown as { getChartStore: () => { getTimeScaleStore: () => { getOffsetRightDistance: () => number } } }).getChartStore().getTimeScaleStore()
-    const barSpace = widget.getBarSpace()
-    const frac = (Date.now() % 1000) / 1000
-    if (flowBaseGap === null) {
-      // Fresh dataset: settle the walking edge on a clean margin (a fraction
-      // of the pane width, clamped) so the flow starts composed.
-      const mainSize = widget.getSize?.('candle_pane', DomPosition.Main)
-      flowBaseGap = mainSize?.width ? Math.max(48, Math.min(120, mainSize.width * 0.09)) : timeScale.getOffsetRightDistance()
-      return
-    }
-    // Grow walking bars to the current second (carry-forward closes — the
-    // straight-line walk when no trades print). The vendor extends the drawn
-    // line to the margin through the second, so the tip paints continuously.
-    // Compare series align onto these bars, so let their manager refresh too.
-    const nowBucket = Math.floor(Date.now() / 1000) * 1000
-    let last = rawData[rawData.length - 1]
-    let grewWalkingBars = false
-    if (last && nowBucket > last.timestamp) {
-      let guard = 0
-      while (last.timestamp < nowBucket && guard++ < 90) {
-        const carry: KLineData = { timestamp: last.timestamp + 1000, open: last.close, high: last.close, low: last.close, close: last.close, volume: 0 }
-        rawData.push(carry)
-        widget.updateData(carry)
-        last = carry
-        grewWalkingBars = true
+      widget?.setStyles({ flowLine: active })
+    },
+    onFrame: () => {
+      if (!widget) return
+      const timeScale = (widget as unknown as { getChartStore: () => { getTimeScaleStore: () => { getOffsetRightDistance: () => number } } }).getChartStore().getTimeScaleStore()
+      const barSpace = widget.getBarSpace()
+      const frac = (Date.now() % 1000) / 1000
+      if (flowBaseGap === null) {
+        // Fresh dataset: settle the walking edge on a clean margin (a fraction
+        // of the pane width, clamped) so the flow starts composed.
+        const mainSize = widget.getSize?.('candle_pane', DomPosition.Main)
+        flowBaseGap = mainSize?.width ? Math.max(48, Math.min(120, mainSize.width * 0.09)) : timeScale.getOffsetRightDistance()
+        return
       }
+      // Grow walking bars to the current second (carry-forward closes — the
+      // straight-line walk when no trades print). Batch all carry bars into a
+      // single updateDataBatch call so indicators recalc once instead of up to 90x.
+      const nowBucket = Math.floor(Date.now() / 1000) * 1000
+      const carryBars = buildCarryForwardBars(rawData[rawData.length - 1], nowBucket, 90)
+      if (carryBars.length > 0) {
+        for (const carry of carryBars) rawData.push(carry)
+        if (widget.updateDataBatch) {
+          widget.updateDataBatch(carryBars)
+        } else {
+          for (const carry of carryBars) widget.updateData(carry)
+        }
+        scheduleCompareRefresh()
+      }
+      // Slide the right gap through the fraction of the second elapsed: the
+      // walking bar departs the margin slot and the pen tip stays pinned at
+      // the margin, painting the segment between them.
+      widget.setOffsetRightDistance(flowBaseGap + barSpace * frac)
     }
-    if (grewWalkingBars) scheduleCompareRefresh()
-    // Slide the right gap through the fraction of the second elapsed: the
-    // walking bar departs the margin slot and the pen tip stays pinned at
-    // the margin, painting the segment between them.
-    widget.setOffsetRightDistance(flowBaseGap + barSpace * frac)
-  }
+  })
 
   const applyRealtimeBar = (data: KLineData) => {
     recovering?.live.add(data.timestamp)
@@ -1437,19 +1447,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (last && data.timestamp < last.timestamp) return
     if (last && data.timestamp === last.timestamp) rawData[rawData.length - 1] = data
     else rawData.push(data)
-    const type = untrack(candleType)
-    if (!isSynthetic(type)) {
-      scheduleRealtimeUpdate()
-      // On second periods the flow loop owns the edge (its offset glide is
-      // the scroll), so the realtime path must not also snap to realtime.
-      if (isNewBar && !isLineLockedPeriod(untrack(period))) realtimeScrollPending = true
-    } else if (type === 'heikin_ashi') {
-      const list = widget?.getDataList() ?? []
-      const tail = list[list.length - 1]
-      const previous = tail?.timestamp === data.timestamp ? list[list.length - 2] : tail
-      widget?.updateData(heikinAshiBar(data, previous))
-    } else {
-      syncBricks(transformBars(type, rawData, boxSize))
+    realtimeLastTimestamp = data.timestamp
+    scheduleRealtimeUpdate()
+    // On second periods the flow loop owns the edge (its offset glide is
+    // the scroll), so the realtime path must not also snap to realtime.
+    if (isNewBar && !isSynthetic(untrack(candleType)) && !isLineLockedPeriod(untrack(period))) {
+      realtimeScrollPending = true
     }
   }
 
@@ -1616,7 +1619,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   let restoring = false
   let lastDrawing: Nullable<OverlayCreate> = null
 
-  const refreshDataDrawing = (overlay: Nullable<Overlay>) => {
+  const refreshDataDrawing = (overlay: Nullable<Overlay>, updatedTimestamp?: number) => {
     if (!widget || !overlay || !DATA_DRAWING_TOOLS.has(overlay.name)) {
       return
     }
@@ -1624,9 +1627,15 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (overlay.name === 'fixedRangeVolumeProfile') {
       const times = overlay.points.map(point => point.timestamp ?? rawData[Math.round(point.dataIndex ?? 0)]?.timestamp)
         .filter((time): time is number => typeof time === 'number')
-      const parents = rawData.filter(bar => bar.timestamp >= Math.min(...times) && bar.timestamp <= Math.max(...times))
+      if (times.length === 0) return
+      const minTime = Math.min(...times)
+      const maxTime = Math.max(...times)
+      // On live ticks, skip recomputing fixed-range profiles whose range ended in the past.
+      if (updatedTimestamp !== undefined && updatedTimestamp > maxTime) return
+      const parents = sliceByTimestampRange(rawData, minTime, maxTime, true)
       const detailedTimes = new Set(currentProfileSource?.detailedTimestamps ?? [])
-      const detailed = parents.filter(bar => detailedTimes.has(bar.timestamp)).length
+      let detailed = 0
+      for (const bar of parents) if (detailedTimes.has(bar.timestamp)) detailed++
       const sourceLabel = `${detailed ? `${detailed < parents.length ? 'Mixed' : 'Finer candles'} ${currentProfileSource?.period?.text ?? ''}` : 'Chart candles'} · OHLCV estimate`
       extendData = isBrickType(untrack(candleType)) ? {} : {
         ...volumeProfileData(rawData, overlay.points, 24, 0.7, currentProfileSource?.bars), sourceLabel
@@ -1639,12 +1648,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     }
   }
 
-  const refreshDataDrawings = (refreshProfiles = true) => {
+  const refreshDataDrawings = (refreshProfiles = true, updatedTimestamp?: number) => {
     if (refreshProfiles) scheduleProfiles()
     dataDrawingIds.forEach(id => {
       const overlay = widget?.getOverlayById(id)
       if (overlay) {
-        refreshDataDrawing(overlay)
+        refreshDataDrawing(overlay, updatedTimestamp)
       } else {
         dataDrawingIds.delete(id)
       }
@@ -1660,7 +1669,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       const stored = toStoredDrawing({ ...overlay, objectGroup: drawingObjectGroups.get(id) }, DRAWING_GROUP_ID)
       if (stored) out.push({ ...stored, id })
     })
-    return lodashClone(out)
+    return deepClone(out)
   }
 
   const updateHistoryState = () => setHistoryState({
@@ -2469,6 +2478,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
 
   // Bar-close countdown label riding the y axis at the last close price.
   let countdownDom: Nullable<HTMLElement> = null
+  let visibilityHandler: Nullable<() => void> = null
   let countdownTimer: Nullable<ReturnType<typeof setInterval>> = null
 
   const formatCountdown = (remainingMs: number): string => {
@@ -2482,9 +2492,13 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       : `${twoDigits(minutes)}:${twoDigits(seconds)}`
   }
 
+  let lastCountdownText = ''
+  let lastCountdownTop = ''
   const updateBarCountdown = () => {
-    if (!countdownDom) return
-    const hide = () => { countdownDom!.style.display = 'none' }
+    if (!countdownDom || document.hidden) return
+    const hide = () => {
+      if (countdownDom!.style.display !== 'none') countdownDom!.style.display = 'none'
+    }
     // Second periods roll every second (and the flow walks them) — a bar
     // countdown there is noise, so it stays hidden regardless of the toggle.
     if (!barCountdownVisible() || !widget || loadingVisible() || isBrickType(untrack(candleType)) || isLineLockedPeriod(untrack(period))) {
@@ -2508,9 +2522,17 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       hide()
       return
     }
-    countdownDom.textContent = formatCountdown(remaining)
-    countdownDom.style.top = `${Math.round(pixel.y)}px`
-    countdownDom.style.display = 'flex'
+    const nextText = formatCountdown(remaining)
+    const nextTop = `${Math.round(pixel.y)}px`
+    if (nextText !== lastCountdownText) {
+      lastCountdownText = nextText
+      countdownDom.textContent = nextText
+    }
+    if (nextTop !== lastCountdownTop) {
+      lastCountdownTop = nextTop
+      countdownDom.style.top = nextTop
+    }
+    if (countdownDom.style.display !== 'flex') countdownDom.style.display = 'flex'
   }
 
   const adjustFromTo = (period: Period, toTimestamp: number, count: number) => {
@@ -2649,12 +2671,22 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     widget?.subscribeAction(ActionType.OnVisibleRangeChange, (range: { from: number, to: number }) => {
       const total = widget?.getDataList().length ?? 0
       if (total === 0) return
-      followLive = range.to >= total - 1
+      const nextFollow = range.to >= total - 1
+      if (nextFollow !== followLive) {
+        followLive = nextFollow
+        flowLoop.sync()
+      }
       scheduleProfiles()
     })
 
+    const handleVisibilityChange = () => {
+      flushDrawings()
+      flowLoop.sync()
+    }
+    visibilityHandler = handleVisibilityChange
+
     countdownTimer = setInterval(updateBarCountdown, 500)
-    flowFrame = requestAnimationFrame(flowTick)
+    flowLoop.sync()
 
     unbindIndicatorDrag = bindIndicatorDrag({
       chart: widget!, host: widgetRef!, sources: subIndicators,
@@ -2672,7 +2704,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     widgetRef?.addEventListener('pointercancel', cancelLongPress)
     document.addEventListener('click', closeContextMenu)
     document.addEventListener('scroll', closeContextMenu, true)
-    document.addEventListener('visibilitychange', flushDrawings)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('pagehide', persistChartState)
 
     unbindShortcuts = bindShortcuts({
@@ -2807,10 +2839,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       clearTimeout(compareRefreshTimer)
       compareRefreshTimer = null
     }
-    if (flowFrame !== null) {
-      cancelAnimationFrame(flowFrame)
-      flowFrame = null
-    }
+    flowLoop.dispose()
     cancelLongPress()
     onStrokeEnd()
     clearMeasure()
@@ -2825,7 +2854,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     widgetRef?.removeEventListener('pointercancel', cancelLongPress)
     document.removeEventListener('click', closeContextMenu)
     document.removeEventListener('scroll', closeContextMenu, true)
-    document.removeEventListener('visibilitychange', flushDrawings)
+    if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler)
+    visibilityHandler = null
     window.removeEventListener('pagehide', persistChartState)
     unbindShortcuts?.()
     unbindShortcuts = null
@@ -3189,9 +3219,17 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   createEffect(() => {
     if (styles()) {
       widget?.setStyles(styles())
-      setWidgetDefaultStyles(lodashClone(widget!.getStyles()))
+      setWidgetDefaultStyles(deepClone(widget!.getStyles()))
       reapplyChartModes()
     }
+  })
+
+  // Demand-driven 1s flow loop: re-sync whenever loading, data readiness, or period changes.
+  createEffect(() => {
+    loadingVisible()
+    dataState()
+    period()
+    flowLoop.sync()
   })
 
   // Declared after the props.styles effect so a user's saved settings win over
@@ -3201,12 +3239,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     const flat = storedStyles()
     if (flat) {
       const style = {}
-      Object.keys(flat).forEach(key => { lodashSet(style, key, flat[key]) })
+      Object.keys(flat).forEach(key => { setByPath(style, key, flat[key]) })
       // The 1s line lock wins over stored state: a stale stored 'candle.type'
       // (kept from before a 1s session) must never put candles back on a
       // walking line chart.
       if (isLineLockedPeriod(untrack(period))) {
-        lodashSet(style, 'candle.type', CandleType.Line)
+        setByPath(style, 'candle.type', CandleType.Line)
       }
       widget?.setStyles(style)
       reapplyChartModes()
@@ -3326,7 +3364,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             const remaining = { ...(storedStyles() ?? {}) }
             options.forEach(option => {
               const key = option.key
-              lodashSet(style, key, utils.formatValue(widgetDefaultStyles(), key))
+              setByPath(style, key, utils.formatValue(widgetDefaultStyles(), key))
               delete remaining[key]
             })
             widget?.setStyles(style)

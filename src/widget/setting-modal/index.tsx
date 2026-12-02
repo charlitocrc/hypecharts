@@ -15,7 +15,7 @@
 import { Component, createEffect, For, createSignal } from 'solid-js'
 import { Styles, utils, DeepPartial } from 'klinecharts'
 
-import lodashSet from 'lodash/set'
+import { setByPath } from '../../objectUtils'
 
 import { Modal, Select, Switch } from '../../component'
 import type { SelectDataSourceItem } from '../../component'
@@ -41,9 +41,9 @@ const SettingModal: Component<SettingModalProps> = props => {
 
   const update = (option: SelectDataSourceItem, newValue: any) => {
     const style = {}
-    lodashSet(style, option.key, newValue)
+    setByPath(style, option.key, newValue)
     const ss = utils.clone(styles())
-    lodashSet(ss, option.key, newValue)
+    setByPath(ss, option.key, newValue)
     setStyles(ss)
     setOptions(options().map(op => ({ ...op })))
     props.onChange(style, option.key, newValue)

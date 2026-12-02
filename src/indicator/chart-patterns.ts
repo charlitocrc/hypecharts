@@ -574,10 +574,30 @@ const scanWindow = (data: KLineData[]): { bars: KLineData[], base: number } => {
   return { bars: data.slice(base), base }
 }
 
-const runView = (bars: KLineData[], flip: boolean, inProgress: boolean, detect: (view: View) => Raw[]): Raw[] => {
-  const data = flip ? mirrorBars(bars) : bars
-  const found = detect({ data, pivots: findPivots(data, inProgress), inProgress, flip })
-  if (!flip) return found
+const EMPTY_ROW: ChartPatternRow = Object.freeze({})
+
+interface ViewCache {
+  key: string
+  normalPivots: Pivot[]
+  flippedBars?: KLineData[]
+  flippedPivots?: Pivot[]
+}
+
+const viewCache = new WeakMap<object, ViewCache>()
+
+const viewKey = (dataList: KLineData[], inProgress: boolean): string => {
+  const n = dataList.length
+  const first = dataList[0]
+  const prev = dataList[n - 2]
+  const last = dataList[n - 1]
+  // When inProgress is false, 5/5 pivots only depend on bars[0 .. n - 6], so
+  // intra-bar updates to the last bar never invalidate the cached pivots.
+  return inProgress
+    ? `${n}:${first?.timestamp}:${prev?.timestamp}:${last?.timestamp}:${last?.high}:${last?.low}:1`
+    : `${n}:${first?.timestamp}:${prev?.timestamp}:${prev?.high}:${prev?.low}:${last?.timestamp}:0`
+}
+
+const unflipRaw = (found: Raw[]): Raw[] => {
   const unflip = (point: PatternPoint): PatternPoint => ({ ...point, price: -point.price })
   return found.map(item => ({
     ...item,
@@ -585,6 +605,40 @@ const runView = (bars: KLineData[], flip: boolean, inProgress: boolean, detect: 
     lines: item.lines.map(([a, b]): [PatternPoint, PatternPoint] => [unflip(a), unflip(b)]),
     target: item.target === undefined ? undefined : -item.target
   }))
+}
+
+const runWithView = (view: View, detect: (view: View) => Raw[]): Raw[] => {
+  const found = detect(view)
+  return view.flip ? unflipRaw(found) : found
+}
+
+const buildViews = (owner: object, dataList: KLineData[], bars: KLineData[], inProgress: boolean, needFlip: boolean): { normal: View, flipped?: View } => {
+  const key = viewKey(dataList, inProgress)
+  let entry = viewCache.get(owner)
+  if (!entry || entry.key !== key) {
+    entry = { key, normalPivots: findPivots(bars, inProgress) }
+    viewCache.set(owner, entry)
+  }
+  const normal: View = { data: bars, pivots: entry.normalPivots, inProgress, flip: false }
+  if (!needFlip) return { normal }
+  if (!entry.flippedBars || !entry.flippedPivots) {
+    entry.flippedBars = mirrorBars(bars)
+    entry.flippedPivots = findPivots(entry.flippedBars, inProgress)
+  } else {
+    // Update the last mirrored bar in place so intra-bar close/high/low changes are exact.
+    const lastIdx = bars.length - 1
+    if (lastIdx >= 0) {
+      const b = bars[lastIdx]
+      entry.flippedBars[lastIdx] = { ...b, open: -b.open, high: -b.low, low: -b.high, close: -b.close }
+    }
+  }
+  return { normal, flipped: { data: entry.flippedBars, pivots: entry.flippedPivots, inProgress, flip: true } }
+}
+
+const runView = (bars: KLineData[], flip: boolean, inProgress: boolean, detect: (view: View) => Raw[]): Raw[] => {
+  const data = flip ? mirrorBars(bars) : bars
+  const found = detect({ data, pivots: findPivots(data, inProgress), inProgress, flip })
+  return flip ? unflipRaw(found) : found
 }
 
 const finish = (item: Raw, label: string, name: string, direction: 1 | -1 | 0): ChartPattern => ({
@@ -637,7 +691,7 @@ export const applyDisplayInputs = (patterns: ChartPattern[], show: number, targe
 }
 
 const toRows = (length: number, base: number, patterns: ChartPattern[]): ChartPatternRow[] => {
-  const rows: ChartPatternRow[] = Array.from({ length }, () => ({}))
+  const rows: ChartPatternRow[] = new Array<ChartPatternRow>(length).fill(EMPTY_ROW)
   for (const pattern of patterns) {
     const shift = (point: PatternPoint): PatternPoint => ({ ...point, i: point.i + base })
     const moved: ChartPattern = {
@@ -646,8 +700,9 @@ const toRows = (length: number, base: number, patterns: ChartPattern[]): ChartPa
       lines: pattern.lines.map(([a, b]): [PatternPoint, PatternPoint] => [shift(a), shift(b)]),
       breakIndex: pattern.breakIndex === undefined ? undefined : pattern.breakIndex + base
     }
-    const row = rows[lastBar(moved)]
-    row.patterns = [...(row.patterns ?? []), moved]
+    const idx = lastBar(moved)
+    const row = rows[idx]
+    rows[idx] = row === EMPTY_ROW ? { patterns: [moved] } : { patterns: [...(row.patterns ?? []), moved] }
   }
   return rows
 }
@@ -836,10 +891,16 @@ export const allChartPatterns: IndicatorTemplate<ChartPatternRow> = {
   shortName: 'All Chart Patterns',
   calcParams: [0, 0, 0, 0],
   calc: (dataList, indicator) => {
-    const [show, targets, inProgress, hideFailed] = indicator.calcParams
+    const [show, targets, inProgressParam, hideFailed] = indicator.calcParams
+    const inProgress = number(inProgressParam, 0) === 1
     const { bars, base } = scanWindow(dataList)
-    const found = DEFINITIONS.flatMap(definition =>
-      detectDefinition(definition, bars, number(inProgress, 0) === 1, definition.defaults))
+    const { normal, flipped } = buildViews(indicator, dataList, bars, inProgress, true)
+    const found: ChartPattern[] = []
+    for (const definition of DEFINITIONS) {
+      const view = definition.flip ? flipped! : normal
+      const items = runWithView(view, v => definition.detect(v, definition.defaults))
+      for (const item of items) found.push(finish(item, definition.label, definition.name, definition.direction))
+    }
     return toRows(dataList.length, base, visiblePatterns(found, hideFailed, show, targets))
   }
 }

@@ -22,10 +22,18 @@ export interface VolumeProfile {
   valueAreaLow?: number
 }
 
-export const validProfileBar = (bar: KLineData): boolean =>
-  [bar.timestamp, bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) &&
-  bar.high >= Math.max(bar.open, bar.close, bar.low) && bar.low <= Math.min(bar.open, bar.close) &&
-  (bar.volume ?? -1) >= 0
+export const validProfileBar = (bar: KLineData): boolean => {
+  const { timestamp, open, high, low, close, volume } = bar
+  return Number.isFinite(timestamp) &&
+    Number.isFinite(open) &&
+    Number.isFinite(high) &&
+    Number.isFinite(low) &&
+    Number.isFinite(close) &&
+    Number.isFinite(volume) &&
+    high >= open && high >= close && high >= low &&
+    low <= open && low <= close &&
+    (volume as number) >= 0
+}
 
 /** OHLCV estimate, not trade-at-price or aggressor-side volume. */
 export function buildVolumeProfile (bars: KLineData[], rowCount = 24, valueAreaPercent = 0.7): VolumeProfile {
