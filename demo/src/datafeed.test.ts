@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDemoFeed, SyntheticDatafeed } from './datafeed'
+import { createDemoFeed, createSuperchartsFeed, SyntheticDatafeed } from './datafeed'
 
 const period = { multiplier: 15, timespan: 'minute', text: '15m' } as const
 
@@ -88,6 +88,20 @@ describe('demo startup discovery', () => {
     expect(demo.label).toMatch(/^SIMULATED/)
     const now = Date.now()
     expect(await demo.datafeed.getHistoryKLineData({ ticker: 'BTC', exchange: 'HYPERLIQUID' }, period, now - 3600000, now)).not.toHaveLength(0)
+  })
+
+  it('createSuperchartsFeed exposes Hyperliquid, Binance Spot, and Binance Futures', async () => {
+    network(50, 150)
+    const started = createSuperchartsFeed()
+    await vi.advanceTimersByTimeAsync(50)
+    const feed = await started
+    await vi.advanceTimersByTimeAsync(150)
+    const finalStatus = await feed.discoveryComplete
+    expect(finalStatus.venues).toEqual(['HYPERLIQUID', 'BINANCE', 'BINANCE_FUTURES'])
+    const cfg = await feed.datafeed.config!()
+    expect(cfg.exchanges.map(e => e.key)).toEqual(['HYPERLIQUID', 'BINANCE', 'BINANCE_FUTURES'])
+    expect((await feed.datafeed.resolveSymbol!('BINANCE_FUTURES:BTCUSDT')).exchange).toBe('BINANCE_FUTURES')
+    expect(await feed.datafeed.searchSymbols!('BTC')).toHaveLength(3)
   })
 })
 

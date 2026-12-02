@@ -64,10 +64,83 @@ const binanceProbe = () => probe(
   `https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=15m&startTime=${Date.now() - 3600e3}&endTime=${Date.now()}&limit=1`
 )
 
-export async function createDemoFeed (requiredVenues: string[] = ['HYPERLIQUID']): Promise<DemoFeed> {
+const binanceFuturesProbe = () => probe(
+  `https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=15m&startTime=${Date.now() - 3600e3}&endTime=${Date.now()}&limit=1`
+)
+
+/**
+ * Wrap a Datafeed under a distinct exchange key so Binance Spot (`BINANCE`) and
+ * Binance USDT-M Perpetuals (`BINANCE_FUTURES`) coexist cleanly in one composite feed.
+ */
+export function aliasExchange (feed: Datafeed, fromKey: string, toKey: string, displayName: string): Datafeed {
+  const toUpper = toKey.toUpperCase()
+  const fromUpper = fromKey.toUpperCase()
+  const toInnerSymbol = (symbol: SymbolInfo): SymbolInfo =>
+    symbol.exchange?.toUpperCase() === toUpper ? { ...symbol, exchange: fromUpper } : symbol
+  const toOuterSymbol = (symbol: SymbolInfo): SymbolInfo =>
+    ({ ...symbol, exchange: toUpper })
+
+  return {
+    getHistoryKLineData: (symbol, period, from, to) =>
+      feed.getHistoryKLineData(toInnerSymbol(symbol), period, from, to),
+    subscribe: (symbol, period, cb) =>
+      feed.subscribe(toInnerSymbol(symbol), period, cb),
+    unsubscribe: (symbol, period, cb) =>
+      feed.unsubscribe(toInnerSymbol(symbol), period, cb),
+    subscribeConnection: feed.subscribeConnection
+      ? listener => feed.subscribeConnection!(listener)
+      : undefined,
+    config: feed.config
+      ? async () => {
+        const cfg = await feed.config!()
+        return {
+          ...cfg,
+          exchanges: cfg.exchanges.map(ex =>
+            ex.key.toUpperCase() === fromUpper ? { ...ex, key: toUpper, name: displayName } : ex
+          )
+        }
+      }
+      : undefined,
+    searchSymbols: feed.searchSymbols
+      ? async (query, filters) => {
+        if (filters?.exchange !== undefined && filters.exchange.toUpperCase() !== toUpper) return []
+        const innerFilters = filters?.exchange !== undefined ? { ...filters, exchange: fromUpper } : filters
+        const items = await feed.searchSymbols!(query, innerFilters)
+        return items.map(item => ({ ...item, exchange: toUpper }))
+      }
+      : undefined,
+    resolveSymbol: feed.resolveSymbol
+      ? async name => {
+        const colon = name.indexOf(':')
+        const innerName = colon >= 0 && name.slice(0, colon).toUpperCase() === toUpper
+          ? `${fromUpper}:${name.slice(colon + 1)}`
+          : name
+        const resolved = await feed.resolveSymbol!(innerName)
+        return toOuterSymbol(resolved)
+      }
+      : undefined
+  }
+}
+
+export interface DemoFeedOptions {
+  /** Include Binance USDT-M Perpetuals alongside Hyperliquid and Binance Spot. */
+  includeBinanceFutures?: boolean
+}
+
+const VENUE_DISPLAY: Record<string, string> = {
+  HYPERLIQUID: 'Hyperliquid',
+  BINANCE: 'Binance Spot',
+  BINANCE_FUTURES: 'Binance Futures'
+}
+
+export async function createDemoFeed (
+  requiredVenues: string[] = ['HYPERLIQUID'],
+  options: DemoFeedOptions = {}
+): Promise<DemoFeed> {
+  const includeFutures = options.includeBinanceFutures === true
   const composite = createCompositeDatafeed()
   const available = new Set<string>()
-  const probes = new Map([
+  const probes = new Map<string, Promise<boolean>>([
     ['HYPERLIQUID', hlProbe().then(ok => {
       if (ok) { composite.addRoute({ feed: new HyperliquidDatafeed(), exchanges: ['HYPERLIQUID'] }); available.add('HYPERLIQUID') }
       return ok
@@ -77,11 +150,22 @@ export async function createDemoFeed (requiredVenues: string[] = ['HYPERLIQUID']
       return ok
     })]
   ])
+  if (includeFutures) {
+    probes.set('BINANCE_FUTURES', binanceFuturesProbe().then(ok => {
+      if (ok) {
+        const futures = aliasExchange(new BinanceDatafeed('usdm'), 'BINANCE', 'BINANCE_FUTURES', 'Binance Futures')
+        composite.addRoute({ feed: futures, exchanges: ['BINANCE_FUTURES'] })
+        available.add('BINANCE_FUTURES')
+      }
+      return ok
+    }))
+  }
+  const venueOrder = includeFutures ? ['HYPERLIQUID', 'BINANCE', 'BINANCE_FUTURES'] : ['HYPERLIQUID', 'BINANCE']
   const status = (): DemoFeedStatus => {
     // Stable ordering independent of which probe completed first.
-    const venues = ['HYPERLIQUID', 'BINANCE'].filter(venue => available.has(venue))
+    const venues = venueOrder.filter(venue => available.has(venue))
     return { venues, label: venues.length
-      ? `LIVE · ${venues.map(venue => venue === 'HYPERLIQUID' ? 'Hyperliquid' : 'Binance').join(' + ')}`
+      ? `LIVE · ${venues.map(venue => includeFutures ? VENUE_DISPLAY[venue] : (venue === 'HYPERLIQUID' ? 'Hyperliquid' : 'Binance')).join(' + ')}`
       : 'SIMULATED · venues unreachable' }
   }
   const discoveryComplete = Promise.all(probes.values()).then(status)
@@ -113,13 +197,20 @@ export async function createDemoFeed (requiredVenues: string[] = ['HYPERLIQUID']
   }
   return {
     datafeed: createAggregatingDatafeed(
-      createCompositeDatafeed([{ feed: new SyntheticDatafeed(), exchanges: ['HYPERLIQUID'] }]),
+      createCompositeDatafeed([{
+        feed: new SyntheticDatafeed(),
+        exchanges: venueOrder
+      }]),
       { customPeriods: DEMO_CUSTOM_PERIODS }
     ),
     venues: [],
     label: 'SIMULATED · venues unreachable', discoveryComplete
   }
 }
+
+/** Composite feed with every built-in exchange enabled (Hyperliquid, Binance Spot, Binance Futures). */
+export const createSuperchartsFeed = (requiredVenues: string[] = ['HYPERLIQUID']): Promise<DemoFeed> =>
+  createDemoFeed(requiredVenues, { includeBinanceFutures: true })
 
 /* ---------------- offline random-walk fallback ---------------- */
 
