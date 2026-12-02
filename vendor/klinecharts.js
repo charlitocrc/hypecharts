@@ -1519,7 +1519,7 @@ var TimeScaleStore = /** @class */ (function () {
         if (isUpdate !== null && isUpdate !== void 0 ? isUpdate : false) {
             this.adjustVisibleRange();
             this._chartStore.getCrosshairStore().recalculate(true);
-            this._chartStore.getChart().adjustPaneViewport(false, true, true, true);
+            this._chartStore.getChart().adjustPaneViewport(false, false, true, true);
         }
         return this;
     };
@@ -2011,7 +2011,23 @@ var IndicatorImp = /** @class */ (function () {
         }
         return false;
     };
-    IndicatorImp.prototype.calcIndicator = function (dataList) {
+    IndicatorImp.prototype.calcIndicator = function (dataList, dirtyIndex) {
+        if (typeof this.calcTail === 'function' &&
+            typeof dirtyIndex === 'number' &&
+            dirtyIndex > 0 &&
+            !(isArray(this.timeframeData) && this.timeframeData.length === dataList.length) &&
+            (!isValid(this.source) || this.source === 'close') &&
+            isArray(this.result) &&
+            this.result.length >= dirtyIndex) {
+            try {
+                var tailResult = this.calcTail(dataList, this.result, dirtyIndex, this);
+                if (isArray(tailResult)) {
+                    this.result = tailResult;
+                    return Promise.resolve(true);
+                }
+            }
+            catch (_e) { }
+        }
         return __awaiter(this, void 0, void 0, function () {
             var result, source, calcData;
             return __generator(this, function (_a) {
@@ -2059,6 +2075,11 @@ var IndicatorImp = /** @class */ (function () {
             Custom.prototype.calc = function (dataList, indicator) {
                 return template.calc(dataList, indicator);
             };
+            if (typeof template.calcTail === 'function') {
+                Custom.prototype.calcTail = function (dataList, prevResult, dirtyIndex, indicator) {
+                    return template.calcTail(dataList, prevResult, dirtyIndex, indicator);
+                };
+            }
             return Custom;
         }(IndicatorImp));
         return Custom;
@@ -2288,6 +2309,33 @@ var bollingerBands = {
             }
             return boll;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var params = indicator.calcParams;
+        var period = params[0];
+        var p = period - 1;
+        prevResult.length = dataList.length;
+        for (var i = dirtyIndex; i < dataList.length; i++) {
+            var boll = {};
+            if (i >= p) {
+                var sum = 0;
+                for (var k = i - p; k <= i; k++) {
+                    sum += dataList[k].close;
+                }
+                var mid = sum / period;
+                var sqSum = 0;
+                for (var k2 = i - p; k2 <= i; k2++) {
+                    var diff = dataList[k2].close - mid;
+                    sqSum += diff * diff;
+                }
+                var md = Math.sqrt(sqSum / period);
+                boll.mid = mid;
+                boll.up = mid + params[1] * md;
+                boll.dn = mid - params[1] * md;
+            }
+            prevResult[i] = boll;
+        }
+        return prevResult;
     }
 };
 
@@ -2878,6 +2926,31 @@ var exponentialMovingAverage = {
             });
             return ema;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var params = indicator.calcParams, figures = indicator.figures;
+        var prevRow = prevResult[dirtyIndex - 1];
+        if (!prevRow) {
+            return null;
+        }
+        for (var idx = 0; idx < params.length; idx++) {
+            if (dirtyIndex <= params[idx] - 1 || typeof prevRow[figures[idx].key] !== 'number') {
+                return null;
+            }
+        }
+        prevResult.length = dataList.length;
+        for (var i = dirtyIndex; i < dataList.length; i++) {
+            var ema = {};
+            var close = dataList[i].close;
+            var prev = prevResult[i - 1];
+            for (var index = 0; index < params.length; index++) {
+                var p = params[index];
+                var key = figures[index].key;
+                ema[key] = (2 * close + (p - 1) * prev[key]) / (p + 1);
+            }
+            prevResult[i] = ema;
+        }
+        return prevResult;
     }
 };
 
@@ -2979,6 +3052,25 @@ var movingAverage = {
             });
             return ma;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var params = indicator.calcParams, figures = indicator.figures;
+        prevResult.length = dataList.length;
+        for (var i = dirtyIndex; i < dataList.length; i++) {
+            var ma = {};
+            for (var index = 0; index < params.length; index++) {
+                var p = params[index];
+                if (i >= p - 1) {
+                    var sum = 0;
+                    for (var k = i - p + 1; k <= i; k++) {
+                        sum += dataList[k].close;
+                    }
+                    ma[figures[index].key] = sum / p;
+                }
+            }
+            prevResult[i] = ma;
+        }
+        return prevResult;
     }
 };
 
@@ -3044,6 +3136,8 @@ var movingAverageConvergenceDivergence = {
         var difSum = 0;
         var dea = 0;
         var maxPeriod = Math.max(params[0], params[1]);
+        var lastIndex = dataList.length - 1;
+        indicator._macdPrevState = null;
         return dataList.map(function (kLineData, i) {
             var macd = {};
             var close = kLineData.close;
@@ -3079,8 +3173,40 @@ var movingAverageConvergenceDivergence = {
                     macd.dea = dea;
                 }
             }
+            if (i === lastIndex - 1 && i >= maxPeriod + params[2] - 2) {
+                indicator._macdPrevState = { index: i, emaShort: emaShort, emaLong: emaLong, dea: dea };
+            }
             return macd;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var state = indicator._macdPrevState;
+        var params = indicator.calcParams;
+        var maxPeriod = Math.max(params[0], params[1]);
+        if (!state || dirtyIndex <= maxPeriod + params[2] - 2) {
+            return null;
+        }
+        var startIdx = state.index + 1;
+        if (dirtyIndex < startIdx || dirtyIndex > startIdx + 1) {
+            return null;
+        }
+        var emaShort = state.emaShort;
+        var emaLong = state.emaLong;
+        var dea = state.dea;
+        prevResult.length = dataList.length;
+        var lastIndex = dataList.length - 1;
+        for (var i = startIdx; i < dataList.length; i++) {
+            var close = dataList[i].close;
+            emaShort = (2 * close + (params[0] - 1) * emaShort) / (params[0] + 1);
+            emaLong = (2 * close + (params[1] - 1) * emaLong) / (params[1] + 1);
+            var dif = emaShort - emaLong;
+            dea = (dif * 2 + dea * (params[2] - 1)) / (params[2] + 1);
+            prevResult[i] = { dif: dif, dea: dea, macd: (dif - dea) * 2 };
+            if (i === lastIndex - 1) {
+                indicator._macdPrevState = { index: i, emaShort: emaShort, emaLong: emaLong, dea: dea };
+            }
+        }
+        return prevResult;
     }
 };
 
@@ -3356,6 +3482,34 @@ var relativeStrengthIndex = {
             });
             return rsi;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var params = indicator.calcParams, figures = indicator.figures;
+        prevResult.length = dataList.length;
+        for (var i = dirtyIndex; i < dataList.length; i++) {
+            var rsi = {};
+            for (var index = 0; index < params.length; index++) {
+                var p = params[index];
+                if (i >= p - 1) {
+                    var sumA = 0;
+                    var sumB = 0;
+                    for (var k = i - p + 1; k <= i; k++) {
+                        var cur = dataList[k];
+                        var prev = dataList[k - 1] || cur;
+                        var diff = cur.close - prev.close;
+                        if (diff > 0) {
+                            sumA += diff;
+                        }
+                        else {
+                            sumB += Math.abs(diff);
+                        }
+                    }
+                    rsi[figures[index].key] = sumB !== 0 ? (100 - (100.0 / (1 + sumA / sumB))) : 0;
+                }
+            }
+            prevResult[i] = rsi;
+        }
+        return prevResult;
     }
 };
 
@@ -3739,6 +3893,28 @@ var volume = {
             });
             return vol;
         });
+    },
+    calcTail: function (dataList, prevResult, dirtyIndex, indicator) {
+        var params = indicator.calcParams, figures = indicator.figures;
+        prevResult.length = dataList.length;
+        for (var i = dirtyIndex; i < dataList.length; i++) {
+            var _a;
+            var volumeVal = (_a = dataList[i].volume) !== null && _a !== void 0 ? _a : 0;
+            var vol = { volume: volumeVal };
+            for (var index = 0; index < params.length; index++) {
+                var p = params[index];
+                if (i >= p - 1) {
+                    var sum = 0;
+                    for (var k = i - p + 1; k <= i; k++) {
+                        var _b = dataList[k].volume;
+                        sum += _b !== null && _b !== void 0 ? _b : 0;
+                    }
+                    vol[figures[index].key] = sum / p;
+                }
+            }
+            prevResult[i] = vol;
+        }
+        return prevResult;
     }
 };
 
@@ -4073,7 +4249,7 @@ var IndicatorStore = /** @class */ (function () {
     IndicatorStore.prototype.hasInstances = function (paneId) {
         return this._instances.has(paneId);
     };
-    IndicatorStore.prototype.calcInstance = function (name, paneId) {
+    IndicatorStore.prototype.calcInstance = function (name, paneId, dirtyIndex) {
         var _a;
         return __awaiter(this, void 0, void 0, function () {
             var tasks, paneInstances, instance, result;
@@ -4087,14 +4263,14 @@ var IndicatorStore = /** @class */ (function () {
                                 paneInstances = this._instances.get(paneId);
                                 if ((_a = paneInstances === null || paneInstances === void 0 ? void 0 : paneInstances.has(name)) !== null && _a !== void 0 ? _a : false) {
                                     instance = paneInstances === null || paneInstances === void 0 ? void 0 : paneInstances.get(name);
-                                    tasks.push(instance.calcIndicator(this._chartStore.getDataList()));
+                                    tasks.push(instance.calcIndicator(this._chartStore.getDataList(), dirtyIndex));
                                 }
                             }
                             else {
                                 this._instances.forEach(function (paneInstances) {
                                     if (paneInstances.has(name)) {
                                         var instance = paneInstances === null || paneInstances === void 0 ? void 0 : paneInstances.get(name);
-                                        tasks.push(instance.calcIndicator(_this._chartStore.getDataList()));
+                                        tasks.push(instance.calcIndicator(_this._chartStore.getDataList(), dirtyIndex));
                                     }
                                 });
                             }
@@ -4102,7 +4278,7 @@ var IndicatorStore = /** @class */ (function () {
                         else {
                             this._instances.forEach(function (paneInstances) {
                                 paneInstances.forEach(function (instance) {
-                                    tasks.push(instance.calcIndicator(_this._chartStore.getDataList()));
+                                    tasks.push(instance.calcIndicator(_this._chartStore.getDataList(), dirtyIndex));
                                 });
                             });
                         }
@@ -7063,17 +7239,21 @@ var DrawWidget = /** @class */ (function (_super) {
     DrawWidget.prototype._paintLayer = function (canvas, ctx, width, height, drawFn) {
         var pixelRatio = getPixelRatio(canvas);
         var ratioChanged = canvas.__klinechartsPixelRatio !== pixelRatio;
-        if (width !== canvas.offsetWidth || height !== canvas.offsetHeight || ratioChanged) {
-            ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+        var prevW = canvas.__klinechartsWidth;
+        var prevH = canvas.__klinechartsHeight;
+        if (width !== prevW || height !== prevH || ratioChanged) {
+            ctx.clearRect(0, 0, prevW || width, prevH || height);
             canvas.style.width = "".concat(width, "px");
             canvas.style.height = "".concat(height, "px");
             canvas.width = Math.floor(width * pixelRatio);
             canvas.height = Math.floor(height * pixelRatio);
             ctx.scale(pixelRatio, pixelRatio);
             canvas.__klinechartsPixelRatio = pixelRatio;
+            canvas.__klinechartsWidth = width;
+            canvas.__klinechartsHeight = height;
         }
         else {
-            ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+            ctx.clearRect(0, 0, width, height);
         }
         drawFn.call(this, ctx);
     };
@@ -7136,9 +7316,14 @@ var DrawWidget = /** @class */ (function (_super) {
     };
     DrawWidget.prototype.updateImp = function (level, container, bounding) {
         var width = bounding.width, height = bounding.height, left = bounding.left;
-        container.style.left = "".concat(left, "px");
+        if (this._lastLeft !== left) {
+            this._lastLeft = left;
+            container.style.left = "".concat(left, "px");
+        }
         var l = level;
-        if (width !== container.offsetWidth || height !== container.offsetHeight) {
+        if (this._lastWidth !== width || this._lastHeight !== height) {
+            this._lastWidth = width;
+            this._lastHeight = height;
             container.style.width = "".concat(width, "px");
             container.style.height = "".concat(height, "px");
             l = 3 /* UpdateLevel.Drawer */;
@@ -13290,7 +13475,7 @@ var ChartImp = /** @class */ (function () {
         this.adjustPaneViewport(true, true, true, true, true);
         return true;
     };
-    ChartImp.prototype.adjustPaneViewport = function (shouldMeasureHeight, shouldMeasureWidth, shouldUpdate, shouldAdjustYAxis, shouldForceAdjustYAxis) {
+    ChartImp.prototype.adjustPaneViewport = function (shouldMeasureHeight, shouldMeasureWidth, shouldUpdate, shouldAdjustYAxis, shouldForceAdjustYAxis, skipXAxisBuild) {
         if (shouldMeasureHeight) {
             this._measurePaneHeight();
         }
@@ -13309,7 +13494,9 @@ var ChartImp = /** @class */ (function () {
             this._measurePaneWidth();
         }
         if (shouldUpdate !== null && shouldUpdate !== void 0 ? shouldUpdate : false) {
-            this._xAxisPane.getAxisComponent().buildTicks(true);
+            if (!skipXAxisBuild) {
+                this._xAxisPane.getAxisComponent().buildTicks(true);
+            }
             this.updatePane(4 /* UpdateLevel.All */);
         }
     };
@@ -13533,15 +13720,51 @@ var ChartImp = /** @class */ (function () {
         var timestamp = data.timestamp;
         var lastDataTimestamp = formatValue(dataList[dataCount - 1], 'timestamp', 0);
         if (timestamp >= lastDataTimestamp) {
-            var pos = dataCount;
-            if (timestamp === lastDataTimestamp) {
-                pos = dataCount - 1;
-            }
+            var isReplace = timestamp === lastDataTimestamp;
+            var pos = isReplace ? dataCount - 1 : dataCount;
             this._chartStore.addData(data, pos);
-            this._chartStore.getIndicatorStore().calcInstance().then(function (_) {
-                _this.adjustPaneViewport(false, true, true, true);
+            var gen = (this._updateGen = (this._updateGen || 0) + 1);
+            this._chartStore.getIndicatorStore().calcInstance(undefined, undefined, pos).then(function (_) {
+                if (_this._updateGen === gen) {
+                    _this.adjustPaneViewport(false, false, true, true, false, isReplace);
+                }
             }).catch(function (_) { });
         }
+    };
+    ChartImp.prototype.updateDataBatch = function (items, replaceFromIndex) {
+        var _this = this;
+        var dataList = this._chartStore.getDataList();
+        var dirtyIndex;
+        if (typeof replaceFromIndex === 'number' && replaceFromIndex >= 0 && replaceFromIndex < dataList.length) {
+            dataList.splice(replaceFromIndex);
+            dirtyIndex = replaceFromIndex;
+        }
+        else {
+            dirtyIndex = dataList.length;
+        }
+        if (isArray(items) && items.length > 0) {
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+                var count = dataList.length;
+                var lastTs = formatValue(dataList[count - 1], 'timestamp', 0);
+                if (item.timestamp >= lastTs) {
+                    var pos = item.timestamp === lastTs ? count - 1 : count;
+                    if (pos < dirtyIndex) {
+                        dirtyIndex = pos;
+                    }
+                    this._chartStore.addData(item, pos);
+                }
+            }
+        }
+        else if (typeof replaceFromIndex !== 'number') {
+            return;
+        }
+        var gen = (this._updateGen = (this._updateGen || 0) + 1);
+        this._chartStore.getIndicatorStore().calcInstance(undefined, undefined, dirtyIndex).then(function (_) {
+            if (_this._updateGen === gen) {
+                _this.adjustPaneViewport(false, false, true, true);
+            }
+        }).catch(function (_) { });
     };
     ChartImp.prototype.loadMore = function (cb) {
         this._chartStore.getTimeScaleStore().setLoadMoreCallback(cb);
