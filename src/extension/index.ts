@@ -10,6 +10,7 @@ import derivedOverlays from './derived'
 import lineOverlays from './lines'
 import fibGannOverlays from './fibGann'
 import patternOverlays from './patterns'
+import projectionOverlays from './projection'
 
 export default [
   ...shapes,
@@ -21,6 +22,7 @@ export default [
   ...lineOverlays,
   ...fibGannOverlays,
   ...patternOverlays,
+  ...projectionOverlays,
   ...advancedOverlays,
   ...derivedOverlays
 ]

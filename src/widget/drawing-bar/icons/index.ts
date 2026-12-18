@@ -29,7 +29,6 @@ export const createMoreLineOptions = (locale: string): SelectDataSourceItem[] =>
   { key: 'disjointChannel', text: i18n('disjoint_channel', locale) },
   { key: 'priceChannelLine', text: i18n('price_channel_line', locale) },
   { key: 'parallelStraightLine', text: i18n('parallel_straight_line', locale) },
-  { key: 'anchoredVwap', text: i18n('anchored_vwap', locale) },
   { key: 'pitchfork', text: i18n('pitchfork', locale) },
   { key: 'schiffPitchfork', text: i18n('schiff_pitchfork', locale) },
   { key: 'modifiedSchiffPitchfork', text: i18n('modified_schiff_pitchfork', locale) },
@@ -89,12 +88,17 @@ export const createWaveOptions = (locale: string): SelectDataSourceItem[] => [
 export const createForecastOptions = (locale: string): SelectDataSourceItem[] => [
   { key: 'longPosition', text: i18n('long_position', locale) },
   { key: 'shortPosition', text: i18n('short_position', locale) },
+  { key: 'forecast', text: i18n('forecast', locale) },
+  { key: 'barsPattern', text: i18n('bars_pattern', locale) },
+  { key: 'ghostFeed', text: i18n('ghost_feed', locale) },
+  { key: 'projection', text: i18n('projection', locale) },
+  { key: 'anchoredVwap', text: i18n('anchored_vwap', locale) },
+  { key: 'fixedRangeVolumeProfile', text: i18n('fixed_range_volume_profile', locale) },
+  { key: 'anchoredVolumeProfile', text: i18n('anchored_volume_profile', locale) },
   { key: 'priceRange', text: i18n('price_range', locale) },
   { key: 'dateRange', text: i18n('date_range', locale) },
   { key: 'datePriceRange', text: i18n('date_price_range', locale) },
-  { key: 'measure', text: i18n('measure', locale) },
-  { key: 'fixedRangeVolumeProfile', text: i18n('fixed_range_volume_profile', locale) },
-  { key: 'barsPattern', text: i18n('bars_pattern', locale) }
+  { key: 'measure', text: i18n('measure', locale) }
 ]
 
 export const createAnnotationOptions = (locale: string): SelectDataSourceItem[] => [

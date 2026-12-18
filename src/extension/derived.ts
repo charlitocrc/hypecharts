@@ -4,12 +4,12 @@ export type { ProfileRow } from '../volumeProfile'
 
 const BLUE = '#2962ff', GREEN = '#089981', ORANGE = '#ff9800'
 const anchored = { needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true }
-export const DATA_DRAWING_TOOLS = new Set(['anchoredVwap', 'fixedRangeVolumeProfile', 'regressionChannel', 'barsPattern'])
+export const DATA_DRAWING_TOOLS = new Set(['anchoredVwap', 'fixedRangeVolumeProfile', 'anchoredVolumeProfile', 'regressionChannel', 'barsPattern'])
 
 interface SeriesPoint { dataIndex: number; value: number }
 interface ProjectedBar { dataIndex: number; open: number; high: number; low: number; close: number }
 export interface DerivedDrawingData extends VolumeProfile {
-  series?: SeriesPoint[]; upper?: SeriesPoint[]; lower?: SeriesPoint[]; sourceLabel?: string; bars?: ProjectedBar[]
+  series?: SeriesPoint[]; upper?: SeriesPoint[]; lower?: SeriesPoint[]; sourceLabel?: string; bars?: ProjectedBar[]; endIndex?: number
 }
 
 function resolveIndex (data: KLineData[], pt: Partial<Point>): number {
@@ -95,9 +95,17 @@ export function barsPatternData (data: KLineData[], pts: Array<Partial<Point>>):
   return { series, bars }
 }
 
+export function anchoredVolumeProfileData (data: KLineData[], anchor: Partial<Point>, rows = 24, va = 0.7): DerivedDrawingData {
+  if (!data.length) return {}
+  const start = resolveIndex(data, anchor)
+  const end = data.length - 1
+  return { ...volumeProfileRange(data, start, end, rows, va), endIndex: end }
+}
+
 export function buildDerivedDrawingData (name: string, data: KLineData[], pts: Array<Partial<Point>>): DerivedDrawingData | null {
   if (name === 'anchoredVwap') return pts.length ? anchoredVwapData(data, pts[0]) : {}
   if (name === 'fixedRangeVolumeProfile') return volumeProfileData(data, pts)
+  if (name === 'anchoredVolumeProfile') return pts.length ? anchoredVolumeProfileData(data, pts[0]) : {}
   if (name === 'regressionChannel') return regressionChannelData(data, pts)
   if (name === 'barsPattern') return barsPatternData(data, pts)
   return null
@@ -170,4 +178,36 @@ export const barsPattern: OverlayTemplate = {
   }
 }
 
-export default [anchoredVwap, fixedRangeVolumeProfile, regressionChannel, barsPattern]
+export const anchoredVolumeProfile: OverlayTemplate = {
+  ...anchored, name: 'anchoredVolumeProfile', totalStep: 2,
+  createPointFigures: ({ overlay, coordinates: c, xAxis, yAxis, bounding }) => {
+    const rows = overlay.extendData?.profile as ProfileRow[] | undefined, maxV = Number(overlay.extendData?.maxVolume ?? 0)
+    if (!c.length || !yAxis || !rows || maxV <= 0) return []
+    const left = c[0].x
+    const endIdx = typeof overlay.extendData?.endIndex === 'number' ? overlay.extendData.endIndex : undefined
+    const rightRaw = endIdx !== undefined && xAxis ? xAxis.convertToPixel(endIdx) : bounding.width
+    const right = Math.max(left + 40, Math.min(bounding.width, rightRaw))
+    const maxBarW = Math.max(24, Math.min(180, (right - left) * 0.4))
+    const figs: OverlayFigure[] = [
+      { type: 'line', attrs: { coordinates: [{ x: left, y: 0 }, { x: left, y: bounding.height }] }, styles: { color: 'rgba(120, 123, 134, 0.55)', style: 'dashed' } }
+    ]
+    let poc: ProfileRow | undefined, vaLo: ProfileRow | undefined, vaHi: ProfileRow | undefined
+    for (const r of rows) {
+      if (r.poc) poc = r
+      if (r.valueArea) { vaLo = vaLo ?? r; vaHi = r }
+      const y1 = yAxis.convertToPixel(r.high), y2 = yAxis.convertToPixel(r.low), rw = maxBarW * r.volume / maxV
+      figs.push({ type: 'rect', ignoreEvent: true, attrs: { x: left, y: Math.min(y1, y2), width: rw, height: Math.max(1, Math.abs(y2 - y1)) }, styles: { style: 'fill', color: profileRowColor(r) } })
+    }
+    if (poc) {
+      const y = yAxis.convertToPixel((poc.low + poc.high) / 2)
+      figs.push({ type: 'line', attrs: { coordinates: [{ x: left, y }, { x: right, y }] }, styles: { color: ORANGE } })
+    }
+    if (vaLo && vaHi) {
+      const yL = yAxis.convertToPixel(vaLo.low), yH = yAxis.convertToPixel(vaHi.high)
+      figs.push({ type: 'line', attrs: [{ coordinates: [{ x: left, y: yL }, { x: right, y: yL }] }, { coordinates: [{ x: left, y: yH }, { x: right, y: yH }] }], styles: { color: BLUE, style: 'dashed' } })
+    }
+    return figs
+  }
+}
+
+export default [anchoredVwap, fixedRangeVolumeProfile, anchoredVolumeProfile, regressionChannel, barsPattern]

@@ -17,9 +17,9 @@ export interface PointDraft { value?: string; time?: string; dataIndex?: number 
 export const drawingLabel = (name: string, locale: string): string =>
   i18n(name.replace(/[A-Z]/g, l => `_${l.toLowerCase()}`), locale)
 
-const UNSTYLED = new Set([...POSITION_TOOLS, ...DATA_DRAWING_TOOLS, ...FREEHAND_TOOLS, 'priceRange', 'dateRange', 'datePriceRange', 'measure'])
+const UNSTYLED = new Set([...POSITION_TOOLS, ...DATA_DRAWING_TOOLS, ...FREEHAND_TOOLS, 'priceRange', 'dateRange', 'datePriceRange', 'measure', 'forecast', 'ghostFeed'])
 const FILL_TOOLS = new Set([
-  'rect', 'circle', 'triangle', 'parallelogram', 'ellipse',
+  'rect', 'circle', 'triangle', 'parallelogram', 'ellipse', 'projection',
   'gannBox', 'gannSquareFixed', 'gannSquare', 'gannFan', 'pitchfan',
   'fibonacciChannel', 'xabcd', 'cypherPattern',
   'pitchfork', 'schiffPitchfork', 'modifiedSchiffPitchfork', 'insidePitchfork',

@@ -13,7 +13,7 @@ const candle = (close: number, volume = 1, timestamp = close): any => ({
 describe('advanced geometry drawings', () => {
   it('registers every requested advanced overlay under a unique name', () => {
     const names = [...advancedOverlays, ...derivedOverlays].map(overlay => overlay.name)
-    expect(names).toHaveLength(12)
+    expect(names).toHaveLength(13)
     expect(new Set(names).size).toBe(names.length)
   })
 
