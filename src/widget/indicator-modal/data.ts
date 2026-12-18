@@ -113,6 +113,9 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'EMACROSS', category: 'moving_average', placements: main, keywords: 'ema cross golden death crossover exponential' },
   { name: 'GMMA', category: 'moving_average', placements: main, keywords: 'guppy multiple moving average ema ribbon trend' },
   { name: 'TWAP', category: 'moving_average', placements: main, keywords: 'time weighted average price session execution' },
+  { name: 'MA_RIBBON', category: 'moving_average', placements: main, keywords: 'moving average multiple ribbon ema' },
+  { name: 'MA_HAMMING', category: 'moving_average', placements: main, keywords: 'moving average hamming window weighted' },
+  { name: 'MA_CHANNEL', category: 'moving_average', placements: main, keywords: 'moving average channel high low' },
   { name: 'DMA', category: 'moving_average', placements: sub, keywords: 'different moving average' },
   { name: 'TRIX', category: 'moving_average', placements: sub, keywords: 'triple exponential average oscillator' },
 
@@ -168,6 +171,15 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'BOP', category: 'momentum', placements: sub, keywords: 'balance of power close open high low' },
   { name: 'AC', category: 'momentum', placements: sub, keywords: 'accelerator oscillator bill williams awesome' },
   { name: 'PMO', category: 'momentum', placements: sub, keywords: 'price momentum oscillator decisionpoint roc' },
+  { name: 'MAJORITY_RULE', category: 'momentum', placements: sub, keywords: 'majority rule up bars percentage' },
+  { name: 'CHOP_ZONE', category: 'momentum', placements: sub, keywords: 'chop zone ema angle trend choppiness' },
+  { name: 'RCI', category: 'momentum', placements: sub, keywords: 'rank correlation index spearman' },
+  { name: 'TREND_STRENGTH', category: 'momentum', placements: sub, keywords: 'trend strength index pearson correlation' },
+  { name: 'ASI', category: 'momentum', placements: sub, keywords: 'accumulative swing index welles wilder' },
+  { name: 'WOODIES_CCI', category: 'momentum', placements: sub, keywords: 'woodies cci turbo trend commodity channel' },
+  { name: 'SPECIAL_K', category: 'momentum', placements: sub, keywords: 'pring special k roc momentum' },
+  { name: 'PERFORMANCE', category: 'momentum', placements: sub, keywords: 'performance percent return cumulative' },
+  { name: 'TECH_RATINGS', category: 'momentum', placements: sub, keywords: 'technical ratings summary buy sell oscillator' },
 
   { name: 'BOLL', category: 'volatility', placements: both, popularRank: 6, keywords: 'bollinger bands standard deviation' },
   { name: 'KC', category: 'volatility', placements: main, keywords: 'keltner channels atr' },
@@ -189,6 +201,7 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'SEB', category: 'volatility', placements: main, keywords: 'standard error bands linear regression channel' },
   { name: 'BBTREND', category: 'volatility', placements: sub, keywords: 'bbtrend bollinger band trend expansion' },
   { name: 'ADR', category: 'volatility', placements: sub, keywords: 'average daily range high low volatility' },
+  { name: 'STD_ERR', category: 'volatility', placements: sub, keywords: 'standard error linear regression residual' },
 
   { name: 'VOL', category: 'volume', placements: both, popularRank: 3, keywords: 'volume' },
   { name: 'VWAP', category: 'volume', placements: main, popularRank: 7, keywords: 'volume weighted average price' },
@@ -209,6 +222,7 @@ export const INDICATOR_MENU_ITEMS: IndicatorMenuItem[] = [
   { name: 'RVOL', category: 'volume', placements: sub, keywords: 'relative volume ratio spike' },
   { name: 'NVI', category: 'volume', placements: sub, keywords: 'negative volume index smart money' },
   { name: 'PVI', category: 'volume', placements: sub, keywords: 'positive volume index crowd' },
+  { name: 'CVD', category: 'volume', placements: sub, keywords: 'cumulative volume delta buy sell pressure ohlcv' },
   ...CANDLE_PATTERN_ITEMS,
   ...CHART_PATTERN_ITEMS
 ]

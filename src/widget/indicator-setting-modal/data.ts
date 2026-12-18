@@ -52,7 +52,7 @@ const VOL_PROF = (w: number): IndicatorParamConfig[] => [
 ]
 
 const data: Record<string, IndicatorParamConfig[]> = {
-  ...empty('ADL TYP MED RVGI PIVOT PVT COMPARE GMMA TWAP NVI PVI ABB ABBR DCC DOJI DSB DSBR DTSG DFDJ ENGB ENGBR EDJS EVST FTM3 FWIN GRDJ HAMR HGMR HRMB HRMBR HRXB HRXBR IVHM KIKB KIKBR LLS LUS MZBW MZBB MDJS MOST ONNK PIER RTM3 RWIN SHST SPTW SPTB TBC TWS TJSTB TJSTBR TWB TWT UTSG'),
+  ...empty('ADL TYP MED RVGI PIVOT PVT COMPARE GMMA MA_RIBBON TWAP NVI PVI PERFORMANCE CVD ABB ABBR DCC DOJI DSB DSBR DTSG DFDJ ENGB ENGBR EDJS EVST FTM3 FWIN GRDJ HAMR HGMR HRMB HRMBR HRXB HRXBR IVHM KIKB KIKBR LLS LUS MZBW MZBB MDJS MOST ONNK PIER RTM3 RWIN SHST SPTW SPTB TBC TWS TJSTB TJSTBR TWB TWT UTSG'),
   CPALL: pat(), CPBFLAG: FLAG, CPBRFLAG: FLAG, CPBPEN: PENNANT, CPBRPEN: PENNANT,
   CPDT: DOUBLE, CPDB: DOUBLE, CPTT: TRIPLE, CPTB: TRIPLE, CPHS: HS, CPIHS: HS,
   CPRW: WEDGE, CPFW: WEDGE, CPTRI: pat(pct('pattern_deviation', 20)), CPRECT: pat(pct('pattern_deviation', 10)),
@@ -64,6 +64,8 @@ const data: Record<string, IndicatorParamConfig[]> = {
   UI: per(14), CMO: per(20, 2), HV: per(20, 2), TEMA: per(9), VORTEX: per(14), ATR: per(14),
   DC: per(20), BRAR: per(26), CCI: per(20), HMA: per(9), VWMA: per(20), WMA: per(9),
   BBP: per(13), BOP: per(1), RVOL: per(20), ADR: per(14),
+  MA_HAMMING: per(9), MA_CHANNEL: per(20), MAJORITY_RULE: per(14), RCI: per(9, 2),
+  TREND_STRENGTH: per(14, 2), STD_ERR: per(21, 3), SPECIAL_K: per(9), TECH_RATINGS: per(14),
   CHAIKIN: fastSlow(3, 10), PPO: fastSlow(12, 26), VO: fastSlow(5, 10), KVO: fastSlow(34, 55, 13),
   SMIE: fastSlow(13, 25, 5), AO: fastSlow(5, 34), MACD: fastSlow(12, 26, 9), PIVOTHL: fastSlow(10, 10),
   AC: fastSlow(5, 34, 5), PMO: fastSlow(35, 20, 10), PVO: fastSlow(12, 26, 9),
@@ -120,7 +122,10 @@ const data: Record<string, IndicatorParamConfig[]> = {
   FVG: [dec('deviation_percent', 0, 0), int('period', 30, 1, 100)],
   SQZMOM: [int('period', 20), dec('standard_deviation', 2), int('atr_period', 20), dec('multiplier', 1.5)],
   RSIDIV: [int('period', 14), int('fast_period', 5), int('slow_period', 5)],
-  BBTREND: [int('fast_period', 20), int('slow_period', 50), dec('standard_deviation', 2)]
+  BBTREND: [int('fast_period', 20), int('slow_period', 50), dec('standard_deviation', 2)],
+  CHOP_ZONE: [int('period', 30), int('slow_period', 34)],
+  ASI: [dec('multiplier', 10)],
+  WOODIES_CCI: [int('period', 14), int('fast_period', 6)]
 }
 
 export default data

@@ -13,6 +13,7 @@ import fifthWaveIndicators from './fifth-wave'
 import sixthWaveIndicators from './sixth-wave'
 import seventhWaveIndicators from './seventh-wave'
 import eighthWaveIndicators from './eighth-wave'
+import { ninthWaveIndicators } from './ninth-wave'
 import candlePatternIndicators from './candle-patterns'
 import chartPatternIndicators from './chart-patterns'
 import { kdj, rsi, wr } from './bounded-guides'
@@ -227,7 +228,7 @@ const indicators: IndicatorTemplate[] = [
   atr, vwap, stochasticRsi, supertrend, ichimoku, wma, hma, vwma, keltnerChannels, donchianChannels,
   rsi, kdj, wr, ...secondWaveIndicators, ...remainingIndicators, ...volumeProfileIndicators,
   ...fourthWaveIndicators, ...fifthWaveIndicators, ...sixthWaveIndicators, ...seventhWaveIndicators,
-  ...eighthWaveIndicators, ...candlePatternIndicators, ...chartPatternIndicators, compareIndicator
+  ...eighthWaveIndicators, ...ninthWaveIndicators, ...candlePatternIndicators, ...chartPatternIndicators, compareIndicator
 ]
 
 export const calculateIndicator = <D>(
