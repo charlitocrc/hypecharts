@@ -72,7 +72,12 @@ export function bindShortcuts (h: ShortcutHandlers): () => void {
     }
     if (h.isBlocked()) return
     if (key === '/' && h.onSearch) { e.preventDefault(); clearBuf(); h.onSearch(); return }
-    if (e.altKey) { const name = DRAW_KEYS[key.toLowerCase()]; if (name) { e.preventDefault(); clearBuf(); h.onDraw(name) } return }
+    if (e.altKey) {
+      const lo = key.toLowerCase()
+      const name = e.shiftKey ? (lo === 'r' ? 'rect' : undefined) : DRAW_KEYS[lo]
+      if (name) { e.preventDefault(); clearBuf(); h.onDraw(name) }
+      return
+    }
     if (key === 'Delete' || key === 'Backspace') { e.preventDefault(); clearBuf(); h.onDelete(); return }
     if (key === 'ArrowLeft' || key === 'ArrowRight') { e.preventDefault(); h.onScroll(key === 'ArrowLeft' ? 1 : -1); return }
     if ('+=-_'.includes(key)) { e.preventDefault(); h.onZoom(key === '-' || key === '_' ? -1 : 1); return }

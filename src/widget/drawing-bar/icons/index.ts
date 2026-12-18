@@ -36,13 +36,17 @@ export const createMoreLineOptions = (locale: string): SelectDataSourceItem[] =>
 ]
 
 export const createPolygonOptions = (locale: string): SelectDataSourceItem[] => [
+  { key: 'rect', text: i18n('rect', locale) },
+  { key: 'rotatedRect', text: i18n('rotated_rect', locale) },
+  { key: 'path', text: i18n('path', locale) },
   { key: 'circle', text: i18n('circle', locale) },
   { key: 'ellipse', text: i18n('ellipse', locale) },
-  { key: 'rect', text: i18n('rect', locale) },
-  { key: 'parallelogram', text: i18n('parallelogram', locale) },
-  { key: 'triangle', text: i18n('triangle', locale) },
   { key: 'polyline', text: i18n('polyline', locale) },
-  { key: 'path', text: i18n('path', locale) }
+  { key: 'triangle', text: i18n('triangle', locale) },
+  { key: 'parallelogram', text: i18n('parallelogram', locale) },
+  { key: 'arc', text: i18n('arc', locale) },
+  { key: 'curve', text: i18n('curve', locale) },
+  { key: 'doubleCurve', text: i18n('double_curve', locale) }
 ]
 
 export const createFibonacciOptions = (locale: string): SelectDataSourceItem[] => [
@@ -104,13 +108,22 @@ export const createForecastOptions = (locale: string): SelectDataSourceItem[] =>
 export const createAnnotationOptions = (locale: string): SelectDataSourceItem[] => [
   { key: 'text', text: i18n('text', locale) },
   { key: 'note', text: i18n('note', locale) },
+  { key: 'priceNote', text: i18n('price_note', locale) },
+  { key: 'pin', text: i18n('pin', locale) },
+  { key: 'table', text: i18n('table', locale) },
   { key: 'callout', text: i18n('callout', locale) },
-  { key: 'priceLabel', text: i18n('price_label', locale) }
+  { key: 'comment', text: i18n('comment', locale) },
+  { key: 'priceLabel', text: i18n('price_label', locale) },
+  { key: 'signpost', text: i18n('signpost', locale) },
+  { key: 'flagMark', text: i18n('flag_mark', locale) }
 ]
 
 export const createBrushOptions = (locale: string): SelectDataSourceItem[] => [
   { key: 'brush', text: i18n('brush', locale) },
-  { key: 'highlighter', text: i18n('highlighter', locale) }
+  { key: 'highlighter', text: i18n('highlighter', locale) },
+  { key: 'arrowMarker', text: i18n('arrow_marker', locale) },
+  { key: 'arrowMarkUp', text: i18n('arrow_mark_up', locale) },
+  { key: 'arrowMarkDown', text: i18n('arrow_mark_down', locale) }
 ]
 
 export function createMagnetOptions (locale: string): SelectDataSourceItem[] {
