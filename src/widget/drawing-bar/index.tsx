@@ -30,8 +30,8 @@ const PopoverArrow: Component<{ open: boolean }> = p => (
 )
 
 const GROUPS = [
-  ['singleLine', 'horizontalStraightLine', createSingleLineOptions],
-  ['moreLine', 'priceChannelLine', createMoreLineOptions],
+  ['singleLine', 'segment', createSingleLineOptions],
+  ['moreLine', 'parallelChannel', createMoreLineOptions],
   ['polygon', 'circle', createPolygonOptions],
   ['fibonacci', 'fibonacciLine', createFibonacciOptions],
   ['wave', 'xabcd', createWaveOptions],

@@ -18,7 +18,13 @@ export const drawingLabel = (name: string, locale: string): string =>
   i18n(name.replace(/[A-Z]/g, l => `_${l.toLowerCase()}`), locale)
 
 const UNSTYLED = new Set([...POSITION_TOOLS, ...DATA_DRAWING_TOOLS, ...FREEHAND_TOOLS, 'priceRange', 'dateRange', 'datePriceRange', 'measure'])
-const FILL_TOOLS = new Set(['rect', 'circle', 'triangle', 'parallelogram', 'ellipse', 'gannBox', 'fibonacciChannel', 'xabcd', 'pitchfork', 'schiffPitchfork', 'modifiedSchiffPitchfork', 'insidePitchfork'])
+const FILL_TOOLS = new Set([
+  'rect', 'circle', 'triangle', 'parallelogram', 'ellipse',
+  'gannBox', 'gannSquareFixed', 'gannSquare', 'gannFan', 'pitchfan',
+  'fibonacciChannel', 'xabcd', 'cypherPattern',
+  'pitchfork', 'schiffPitchfork', 'modifiedSchiffPitchfork', 'insidePitchfork',
+  'parallelChannel', 'flatTopBottom', 'disjointChannel'
+])
 
 export const drawingStyleSections = (name: string) => {
   if (UNSTYLED.has(name)) return { line: false, fill: false, text: false, levels: false, bands: false }

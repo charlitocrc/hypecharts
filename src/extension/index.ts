@@ -7,6 +7,9 @@ import { text, note, callout, priceLabel } from './annotation'
 import { brush, highlighter } from './brush'
 import advancedOverlays from './advanced'
 import derivedOverlays from './derived'
+import lineOverlays from './lines'
+import fibGannOverlays from './fibGann'
+import patternOverlays from './patterns'
 
 export default [
   ...shapes,
@@ -15,6 +18,9 @@ export default [
   text, note, callout, priceLabel,
   segment, brush, highlighter,
   pitchfork, schiffPitchfork, modifiedSchiffPitchfork, insidePitchfork,
+  ...lineOverlays,
+  ...fibGannOverlays,
+  ...patternOverlays,
   ...advancedOverlays,
   ...derivedOverlays
 ]

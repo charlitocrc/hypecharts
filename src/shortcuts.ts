@@ -1,6 +1,13 @@
 import { Period } from './types'
 
-const DRAW_KEYS: Record<string, string> = { h: 'horizontalStraightLine', t: 'straightLine', f: 'fibonacciLine', v: 'verticalStraightLine' }
+const DRAW_KEYS: Record<string, string> = {
+  h: 'horizontalStraightLine',
+  j: 'horizontalRayLine',
+  t: 'segment',
+  f: 'fibonacciLine',
+  v: 'verticalStraightLine',
+  c: 'crossLine'
+}
 
 export const matchPeriod = (buf: string, periods: Period[]): Period | null =>
   !buf ? null : periods.find(p => p.text === buf) ?? periods.find(p => p.text.toLowerCase() === buf.toLowerCase()) ?? null

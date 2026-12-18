@@ -6,25 +6,30 @@ import { mapping } from './svg'
 export { mapping }
 
 export const createSingleLineOptions = (locale: string): SelectDataSourceItem[] => [
+  { key: 'segment', text: i18n('segment', locale) },
+  { key: 'rayLine', text: i18n('ray_line', locale) },
+  { key: 'infoLine', text: i18n('info_line', locale) },
+  { key: 'straightLine', text: i18n('straight_line', locale) },
+  { key: 'trendAngle', text: i18n('trend_angle', locale) },
   { key: 'horizontalStraightLine', text: i18n('horizontal_straight_line', locale) },
   { key: 'horizontalRayLine', text: i18n('horizontal_ray_line', locale) },
   { key: 'horizontalSegment', text: i18n('horizontal_segment', locale) },
   { key: 'verticalStraightLine', text: i18n('vertical_straight_line', locale) },
   { key: 'verticalRayLine', text: i18n('vertical_ray_line', locale) },
   { key: 'verticalSegment', text: i18n('vertical_segment', locale) },
-  { key: 'straightLine', text: i18n('straight_line', locale) },
-  { key: 'rayLine', text: i18n('ray_line', locale) },
-  { key: 'segment', text: i18n('segment', locale) },
-  { key: 'infoLine', text: i18n('info_line', locale) },
+  { key: 'crossLine', text: i18n('cross_line', locale) },
   { key: 'arrow', text: i18n('arrow', locale) },
   { key: 'priceLine', text: i18n('price_line', locale) }
 ]
 
 export const createMoreLineOptions = (locale: string): SelectDataSourceItem[] => [
+  { key: 'parallelChannel', text: i18n('parallel_channel', locale) },
+  { key: 'regressionChannel', text: i18n('regression_channel', locale) },
+  { key: 'flatTopBottom', text: i18n('flat_top_bottom', locale) },
+  { key: 'disjointChannel', text: i18n('disjoint_channel', locale) },
   { key: 'priceChannelLine', text: i18n('price_channel_line', locale) },
   { key: 'parallelStraightLine', text: i18n('parallel_straight_line', locale) },
   { key: 'anchoredVwap', text: i18n('anchored_vwap', locale) },
-  { key: 'regressionChannel', text: i18n('regression_channel', locale) },
   { key: 'pitchfork', text: i18n('pitchfork', locale) },
   { key: 'schiffPitchfork', text: i18n('schiff_pitchfork', locale) },
   { key: 'modifiedSchiffPitchfork', text: i18n('modified_schiff_pitchfork', locale) },
@@ -44,25 +49,41 @@ export const createPolygonOptions = (locale: string): SelectDataSourceItem[] => 
 export const createFibonacciOptions = (locale: string): SelectDataSourceItem[] => [
   { key: 'fibonacciLine', text: i18n('fibonacci_line', locale) },
   { key: 'fibonacciSegment', text: i18n('fibonacci_segment', locale) },
-  { key: 'fibonacciCircle', text: i18n('fibonacci_circle', locale) },
-  { key: 'fibonacciSpiral', text: i18n('fibonacci_spiral', locale) },
-  { key: 'fibonacciSpeedResistanceFan', text: i18n('fibonacci_speed_resistance_fan', locale) },
   { key: 'fibonacciExtension', text: i18n('fibonacci_extension', locale) },
   { key: 'fibonacciChannel', text: i18n('fibonacci_channel', locale) },
   { key: 'fibonacciTimeZone', text: i18n('fibonacci_time_zone', locale) },
-  { key: 'gannBox', text: i18n('gann_box', locale) }
+  { key: 'fibonacciSpeedResistanceFan', text: i18n('fibonacci_speed_resistance_fan', locale) },
+  { key: 'trendBasedFibTime', text: i18n('trend_based_fib_time', locale) },
+  { key: 'fibonacciCircle', text: i18n('fibonacci_circle', locale) },
+  { key: 'fibonacciSpiral', text: i18n('fibonacci_spiral', locale) },
+  { key: 'fibSpeedResistanceArcs', text: i18n('fib_speed_resistance_arcs', locale) },
+  { key: 'fibWedge', text: i18n('fib_wedge', locale) },
+  { key: 'pitchfan', text: i18n('pitchfan', locale) },
+  { key: 'gannBox', text: i18n('gann_box', locale) },
+  { key: 'gannSquareFixed', text: i18n('gann_square_fixed', locale) },
+  { key: 'gannSquare', text: i18n('gann_square', locale) },
+  { key: 'gannFan', text: i18n('gann_fan', locale) }
 ]
 
 export const createWaveOptions = (locale: string): SelectDataSourceItem[] => [
   { key: 'xabcd', text: i18n('xabcd', locale) },
+  { key: 'cypherPattern', text: i18n('cypher_pattern', locale) },
+  { key: 'headAndShoulders', text: i18n('head_and_shoulders', locale) },
   { key: 'abcd', text: i18n('abcd', locale) },
+  { key: 'trianglePattern', text: i18n('triangle_pattern', locale) },
+  { key: 'threeDrives', text: i18n('three_drives', locale) },
+  { key: 'elliottImpulse', text: i18n('elliott_impulse', locale) },
+  { key: 'elliottCorrection', text: i18n('elliott_correction', locale) },
+  { key: 'elliottTriangle', text: i18n('elliott_triangle', locale) },
+  { key: 'elliottDoubleCombo', text: i18n('elliott_double_combo', locale) },
+  { key: 'elliottTripleCombo', text: i18n('elliott_triple_combo', locale) },
+  { key: 'cyclicLines', text: i18n('cyclic_lines', locale) },
+  { key: 'timeCycles', text: i18n('time_cycles', locale) },
+  { key: 'sineLine', text: i18n('sine_line', locale) },
   { key: 'threeWaves', text: i18n('three_waves', locale) },
   { key: 'fiveWaves', text: i18n('five_waves', locale) },
   { key: 'eightWaves', text: i18n('eight_waves', locale) },
-  { key: 'anyWaves', text: i18n('any_waves', locale) },
-  { key: 'headAndShoulders', text: i18n('head_and_shoulders', locale) },
-  { key: 'trianglePattern', text: i18n('triangle_pattern', locale) },
-  { key: 'threeDrives', text: i18n('three_drives', locale) }
+  { key: 'anyWaves', text: i18n('any_waves', locale) }
 ]
 
 export const createForecastOptions = (locale: string): SelectDataSourceItem[] => [

@@ -7,7 +7,10 @@ export const FIB_LEVEL_DEFAULTS: Record<string, number[]> = {
   fibonacciExtension: [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1],
   fibonacciSpeedResistanceFan: [1, 0.75, 0.618, 0.5, 0.382, 0.25, 0],
   fibonacciCircle: [0.236, 0.382, 0.5, 0.618, 0.786, 1],
-  fibonacciChannel: [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]
+  fibonacciChannel: [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618],
+  trendBasedFibTime: [0, 0.382, 0.618, 1, 1.382, 1.618, 2, 2.618, 3.618, 4.236],
+  fibSpeedResistanceArcs: [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618],
+  fibWedge: [0.236, 0.382, 0.5, 0.618, 0.786, 1]
 }
 export const FIB_LEVEL_COLORS: Record<string, string> = {
   0: '#787B86', 0.236: '#F23645', 0.382: '#83B07F', 0.5: '#61A257', 0.618: '#3F8D82',

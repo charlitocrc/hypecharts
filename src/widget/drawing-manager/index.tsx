@@ -1,6 +1,7 @@
 import { Component, For, Index, Show, createSignal, onMount, onCleanup } from 'solid-js'
 import { Modal } from '../../component'
 import { TEXT_TOOLS, labelAlignOf, labelBaselineOf, type LabelAlign, type LabelBaseline } from '../../extension/annotation'
+import { EXTENDABLE_TOOLS } from '../../extension/lines'
 import i18n from '../../i18n'
 import type { Period } from '../../types'
 import { FIB_LEVEL_DEFAULTS, defaultLevelColor, fibLevels, formatFibLevels, levelStylesOf, parseFibLevels, sanitizeLevelStyles, showBandsOf, type LevelStyle } from '../../extension/fibLevels'
@@ -145,14 +146,14 @@ export const DrawingEditor: Component<{
   }
   const valid = () => parsePoints(points()) !== null && (!sec.levels || parsedLevels() !== null)
   const buildExtend = () => {
-    if (!TEXT_TOOLS.has(orig.name) && !sec.levels && !POSITION_TOOLS.has(orig.name) && orig.name !== 'segment') return orig.extendData
+    if (!TEXT_TOOLS.has(orig.name) && !sec.levels && !POSITION_TOOLS.has(orig.name) && !EXTENDABLE_TOOLS.has(orig.name)) return orig.extendData
     const next = { ...(orig.extendData ?? {}) }
     if (TEXT_TOOLS.has(orig.name)) next.text = text()
     if (orig.name === 'text') {
       labelAlign() === 'left' ? delete next.align : (next.align = labelAlign())
       labelBaseline() === 'top' ? delete next.baseline : (next.baseline = labelBaseline())
     }
-    if (orig.name === 'segment') {
+    if (EXTENDABLE_TOOLS.has(orig.name)) {
       extendLeft() ? (next.extendLeft = true) : delete next.extendLeft
       extendRight() ? (next.extendRight = true) : delete next.extendRight
     }
@@ -274,7 +275,7 @@ export const DrawingEditor: Component<{
             <div class="timeframe-choices"><For each={props.periods}>{p => <label class="check"><input type="checkbox" checked={!timeframes().length || timeframes().includes(p.text)} onChange={e => toggleTf(p.text, e.currentTarget.checked)} />{p.text}</label>}</For></div>
           </fieldset>
         </Show>
-        <Show when={orig.name === 'segment'}>
+        <Show when={EXTENDABLE_TOOLS.has(orig.name)}>
           <div class="timeframe-choices">
             <label class="check"><input type="checkbox" checked={extendLeft()} onChange={e => setExtendLeft(e.currentTarget.checked)} />{t('drawing_extend_left')}</label>
             <label class="check"><input type="checkbox" checked={extendRight()} onChange={e => setExtendRight(e.currentTarget.checked)} />{t('drawing_extend_right')}</label>
