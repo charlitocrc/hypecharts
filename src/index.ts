@@ -11,9 +11,11 @@ overlays.forEach(registerOverlay)
 indicators.forEach(registerIndicator)
 
 export { KLineChartPro, createChartSyncGroup, createChartGrid, aggregateBars, parsePeriodText, periodText, setMaxPixelRatio, load as loadLocales }
+export { registerTheme, unregisterTheme, getTheme, getThemes, resolveTheme, subscribeThemes, themeToCssVars, themeToCanvasStyles } from './theme'
 export { ChartSelectionError } from './selection'
 export { createWorkspaceStore, toChartWorkspace, toNamedWorkspace } from './workspace'
 export * from './datafeeds'
+export type { BaseTheme, ThemeColors, ThemeDefinition, RegisteredTheme } from './theme'
 export type { ChartSyncGroup, ChartSyncGroupOptions, ChartGrid, ChartGridOptions, ChartGridSizes } from './multiChart'
 export type {
   Datafeed, SymbolInfo, Period, DatafeedSubscribeCallback, ChartProOptions, ChartPro, ChartSelection,

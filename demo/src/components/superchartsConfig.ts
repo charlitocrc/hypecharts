@@ -125,10 +125,12 @@ export const WATCHLIST_KEY = 'hypecharts-supercharts:watchlist-v1'
 export const RECENTS_KEY = 'hypecharts-supercharts:recents-v1'
 export const UI_PREFS_KEY = 'hypecharts-supercharts:ui-v1'
 
+export type SuperchartsTheme = string
+
 export interface SavedCell { symbol?: string, period?: string, state?: ChartWorkspaceState }
 export interface SavedWorkspace {
   layout: LayoutMode
-  theme?: 'dark' | 'light'
+  theme?: SuperchartsTheme
   cells: SavedCell[]
   sizes?: Partial<ChartGridSizes>
   links?: { symbol: boolean, period: boolean, crosshair?: boolean }

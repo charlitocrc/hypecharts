@@ -65,16 +65,18 @@ import { bucketEnd, parsePeriodText } from './aggregate'
 import type { AggregatingDatafeed } from './datafeeds/aggregate'
 import i18n from './i18n'
 import { SymbolInfo, Period, ChartProOptions, ChartPro, DatafeedConfiguration, DatafeedSubscribeCallback, SymbolResolveError, SymbolSearchResult, ChartSelection, ChartSelectionRequest, ChartSelectionOptions } from './types'
+import { applyThemeCssVars, resolveTheme, themeToCanvasStyles, type ThemeDefinition } from './theme'
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
-export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeDispose'>
+export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDispose'>
 
 export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic'>> {
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
   onSymbolResolveError?: (error: SymbolResolveError) => void
   onSelectionChange?: (selection: ChartSelection) => void
+  onThemeChange?: (theme: string) => void
 }
 
 interface ChartSnapshot {
@@ -203,7 +205,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   let connectionSymbol = ''
   let unbindShortcuts: Nullable<() => void> = null
 
-  const [theme, setTheme] = createSignal(props.theme)
+  const [theme, setTheme] = createSignal<string | ThemeDefinition>(props.theme)
   const [styles, setStyles] = createSignal(props.styles)
   const [locale, setLocale] = createSignal(props.locale)
   const [symbol, setSymbol] = createSignal(props.symbol)
@@ -1021,7 +1023,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   }
 
   props.ref({
-    setSelection, setTheme, getTheme: () => theme(), setStyles, getStyles: () => widget!.getStyles(),
+    setSelection, setTheme: (next: string | ThemeDefinition) => setTheme(next), getTheme: () => resolveTheme(theme()).name, setStyles, getStyles: () => widget!.getStyles(),
     setLocale, getLocale: () => locale(),
     setTimezone: tz => setTimezone({ key: tz, text: translateTimezone(props.timezone, locale()) }),
     getTimezone: () => timezone().key, setSymbol: applySymbol, getSymbol: () => symbol(), resolvedSymbol: () => symbol(),
@@ -1962,10 +1964,10 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   })
 
   createEffect(() => {
-    const t = theme()
-    widgetRef?.closest('.klinecharts-pro')?.setAttribute('data-theme', t)
-    widget?.setStyles(t)
-    const color = t === 'dark' ? '#929AA5' : '#76808F'
+    const resolved = resolveTheme(theme())
+    applyThemeCssVars(widgetRef?.closest('.klinecharts-pro') as HTMLElement | null, resolved)
+    widget?.setStyles(resolved.base)
+    const color = resolved.base === 'dark' ? '#929AA5' : '#76808F'
     widget?.setStyles({
       candle: { tooltip: { custom: candleTooltipLegends } },
       indicator: {
@@ -1978,7 +1980,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         }
       }
     })
+    const themeCanvas = themeToCanvasStyles(resolved)
+    if (Object.keys(themeCanvas).length) widget?.setStyles(themeCanvas)
+    if (styles()) widget?.setStyles(styles())
+    if (widget) setWidgetDefaultStyles(deepClone(widget.getStyles()))
     reapplyChartModes()
+    props.onThemeChange?.(resolved.name)
   })
 
   createEffect(() => { widget?.setLocale(locale()) })
@@ -2042,7 +2049,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         <IntervalBuilderModal locale={props.locale} onClose={() => setIntervalBuilderVisible(false)} onConfirm={addCustomInterval}/>
       </Show>
       <Show when={settingModalVisible()}>
-        <SettingModal locale={props.locale} currentStyles={utils.clone(widget!.getStyles())} onClose={() => setSettingModalVisible(false)}
+        <SettingModal locale={props.locale} currentTheme={resolveTheme(theme()).name} currentStyles={utils.clone(widget!.getStyles())} onClose={() => setSettingModalVisible(false)}
+          onThemeChange={next => { setTheme(next); recordHistory(historyLabel('history_chart_settings')) }}
           onChange={(style, key, value) => { widget?.setStyles(style); setStoredStyles({ ...(storedStyles() ?? {}), [key]: value }); recordHistory(historyLabel('history_chart_settings')) }}
           onRestoreDefault={(options: SelectDataSourceItem[]) => {
             const style = {}, remaining = { ...(storedStyles() ?? {}) }

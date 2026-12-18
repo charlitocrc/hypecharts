@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createChartGrid, createWorkspaceStore, KLineChartPro } from '../../../src'
-import type { ChartGrid, ChartSyncGroup, ChartWorkspaceState, NamedWorkspace } from '../../../src'
+import { createChartGrid, createWorkspaceStore, getThemes, KLineChartPro, resolveTheme, subscribeThemes } from '../../../src'
+import type { ChartGrid, ChartSyncGroup, ChartWorkspaceState, NamedWorkspace, RegisteredTheme } from '../../../src'
 import type { Datafeed, SymbolInfo } from '../../../src/types'
 import { createSuperchartsFeed } from '../datafeed'
 import { openWorkspaceModal } from './WorkspaceModalHost'
@@ -28,6 +28,7 @@ import {
   type LayoutMode,
   type QuickRange,
   type SavedWorkspace,
+  type SuperchartsTheme,
   type Venue,
   type WatchlistItem
 } from './superchartsConfig'
@@ -56,6 +57,7 @@ function formatClock (date: Date, utc: boolean): string {
 export function SuperchartsPage () {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const layoutMenuRef = useRef<HTMLDivElement | null>(null)
+  const themeMenuRef = useRef<HTMLDivElement | null>(null)
   const chartsRef = useRef<KLineChartPro[]>([])
   const gridRef = useRef<ChartGrid | null>(null)
   const syncGroupRef = useRef<ChartSyncGroup | null>(null)
@@ -77,10 +79,12 @@ export function SuperchartsPage () {
   const [activeSymbolId, setActiveSymbolId] = useState('HYPERLIQUID:BTC')
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(initialSaved?.layout ?? '1x1')
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [linkSymbol, setLinkSymbol] = useState(initialSaved?.links?.symbol ?? false)
   const [linkPeriod, setLinkPeriod] = useState(initialSaved?.links?.period ?? false)
   const [linkCrosshair, setLinkCrosshair] = useState(initialSaved?.links?.crosshair !== false)
-  const [theme, setTheme] = useState<'dark' | 'light'>(initialSaved?.theme ?? 'dark')
+  const [theme, setTheme] = useState<SuperchartsTheme>(() => resolveTheme(initialSaved?.theme ?? 'dark').name)
+  const [availableThemes, setAvailableThemes] = useState<RegisteredTheme[]>(() => getThemes())
   const [watchlistOpen, setWatchlistOpen] = useState(initialUi.watchlistOpen)
   const [clockUtc, setClockUtc] = useState(initialUi.clockUtc)
   const [clockText, setClockText] = useState(() => formatClock(new Date(), initialUi.clockUtc))
@@ -151,6 +155,20 @@ export function SuperchartsPage () {
     return () => document.removeEventListener('mousedown', onClick)
   }, [layoutMenuOpen])
 
+  useEffect(() => subscribeThemes(() => setAvailableThemes(getThemes())), [])
+
+  // Close theme popover on outside click
+  useEffect(() => {
+    if (!themeMenuOpen) return
+    const onClick = (e: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [themeMenuOpen])
+
   // Global keyboard shortcuts (TradingView-style)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -164,6 +182,7 @@ export function SuperchartsPage () {
       }
       if (e.key === 'Escape') {
         setLayoutMenuOpen(false)
+        setThemeMenuOpen(false)
         setShortcutsOpen(false)
         return
       }
@@ -309,8 +328,8 @@ export function SuperchartsPage () {
       return venue.nameFor(base)
     }
 
-    const createChart = (cell: HTMLElement, symbol: SymbolInfo, periodText?: string, timeAxisVisible = true): KLineChartPro =>
-      new KLineChartPro({
+    const createChart = (cell: HTMLElement, symbol: SymbolInfo, periodText?: string, timeAxisVisible = true): KLineChartPro => {
+      const instance = new KLineChartPro({
         container: cell,
         theme: themeRef.current,
         locale: 'en-US',
@@ -331,6 +350,18 @@ export function SuperchartsPage () {
         },
         datafeed
       })
+      instance.subscribeThemeChange(next => {
+        if (next === themeRef.current) return
+        setTheme(next)
+        themeRef.current = next
+        document.body.dataset.theme = next
+        chartsRef.current.forEach(other => {
+          if (other !== instance && other.getTheme() !== next) other.setTheme(next)
+        })
+        saveWorkspace()
+      })
+      return instance
+    }
 
     const grid = createChartGrid({
       container,
@@ -543,12 +574,15 @@ export function SuperchartsPage () {
     }, 250)
   }
 
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    themeRef.current = next
-    document.body.dataset.theme = next
-    chartsRef.current.forEach(instance => instance.setTheme(next))
+  const applyTheme = (next: SuperchartsTheme) => {
+    const resolved = resolveTheme(next)
+    setTheme(resolved.name)
+    themeRef.current = resolved.name
+    document.body.dataset.theme = resolved.name
+    chartsRef.current.forEach(instance => {
+      instance.setTheme(resolved.name)
+    })
+    setThemeMenuOpen(false)
     saveWorkspace()
   }
 
@@ -609,7 +643,7 @@ export function SuperchartsPage () {
 
   const openWorkspaces = () => {
     openWorkspaceModal({
-      theme,
+      theme: resolveTheme(theme).base,
       store: namedStoreRef.current,
       charts: () => chartsRef.current,
       grid: () => gridRef.current,
@@ -627,7 +661,7 @@ export function SuperchartsPage () {
         layoutModeRef.current = nextLayout
         try {
           await mountCharts(nextLayout, workspace)
-          const loadedTheme = workspace.charts[0].theme === 'light' ? 'light' : 'dark'
+          const loadedTheme = resolveTheme(workspace.charts[0].theme).name
           setTheme(loadedTheme)
           themeRef.current = loadedTheme
           document.body.dataset.theme = loadedTheme
@@ -812,15 +846,54 @@ export function SuperchartsPage () {
 
           <button className="sc-btn sc-btn-plum" type="button" onClick={openWorkspaces}>Workspaces</button>
 
-          <button
-            className="sc-icon-tool"
-            type="button"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? '☀' : '☾'}
-          </button>
+          <div className="sc-popover-anchor" ref={themeMenuRef}>
+            <button
+              className={`sc-icon-tool sc-theme-trigger${themeMenuOpen ? ' active' : ''}`}
+              type="button"
+              onClick={() => setThemeMenuOpen(v => !v)}
+              title={`Theme: ${resolveTheme(theme).label}`}
+              aria-label="Select theme"
+              aria-expanded={themeMenuOpen}
+            >
+              <span
+                className="sc-theme-swatch"
+                style={{
+                  background: resolveTheme(theme).colors.background ?? '#252627',
+                  borderColor: resolveTheme(theme).colors.primary ?? '#bfb48f'
+                }}
+                aria-hidden="true"
+              />
+              <span>{resolveTheme(theme).label}</span>
+            </button>
+
+            {themeMenuOpen && (
+              <div className="sc-popover" role="menu" aria-label="Color theme">
+                <div className="sc-popover-label">Color Theme</div>
+                <div className="sc-theme-list">
+                  {availableThemes.map(item => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={theme === item.name}
+                      className={`sc-popover-layout sc-theme-option${theme === item.name ? ' active' : ''}`}
+                      onClick={() => applyTheme(item.name)}
+                    >
+                      <span
+                        className="sc-theme-swatch"
+                        style={{
+                          background: item.colors.background ?? '#252627',
+                          borderColor: item.colors.primary ?? '#bfb48f'
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             className={`sc-icon-tool${isFullscreen ? ' active' : ''}`}

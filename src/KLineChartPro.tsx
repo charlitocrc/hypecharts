@@ -4,6 +4,7 @@ import ChartProComponent, { type ChartProComponentApi } from './ChartProComponen
 import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions } from './types'
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
+import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
 
 const DEFAULT_PERIODS: Period[] = [
   { multiplier: 1, timespan: 'minute', text: '1m' }, { multiplier: 5, timespan: 'minute', text: '5m' },
@@ -23,6 +24,7 @@ export default class KLineChartPro implements ChartPro {
   private _dispose: Nullable<() => void> = null
   private _selection: ChartSelection | null = null
   private _selectionListeners = new Set<(selection: ChartSelection) => void>()
+  private _themeListeners = new Set<(theme: string) => void>()
   private _disposeListeners = new Set<() => void>()
   private _disposing = false
 
@@ -36,7 +38,7 @@ export default class KLineChartPro implements ChartPro {
         : 'Chart container must be an existing element or its ID')
     }
     this._container.classList.add('klinecharts-pro')
-    this._container.setAttribute('data-theme', options.theme ?? 'light')
+    applyThemeCssVars(this._container, resolveTheme(options.theme ?? 'light'))
     this._dispose = render(() => (
       <ChartProComponent
         ref={(c: ChartProComponentApi) => { this._chartApi = c }}
@@ -46,6 +48,12 @@ export default class KLineChartPro implements ChartPro {
         timezone={options.timezone ?? 'Asia/Shanghai'} mainIndicators={options.mainIndicators ?? ['MA']}
         subIndicators={options.subIndicators ?? ['VOL']} onSymbolResolveError={options.onSymbolResolveError}
         reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={options.datafeed}
+        onThemeChange={name => {
+          for (const l of [...this._themeListeners]) {
+            if (this._disposing) break
+            try { l(name) } catch (e) { console.error('Chart theme listener failed', e) }
+          }
+        }}
         onSelectionChange={selection => {
           this._selection = selection
           for (const l of [...this._selectionListeners]) {
@@ -85,6 +93,11 @@ export default class KLineChartPro implements ChartPro {
     this._selectionListeners.add(listener)
     return () => { this._selectionListeners.delete(listener) }
   }
+  subscribeThemeChange (listener: (theme: string) => void): () => void {
+    if (this._disposing || this._dispose === null) return () => {}
+    this._themeListeners.add(listener)
+    return () => { this._themeListeners.delete(listener) }
+  }
   subscribeDispose (listener: () => void): () => void {
     if (this._disposing || this._dispose === null) return () => {}
     this._disposeListeners.add(listener)
@@ -99,7 +112,7 @@ export default class KLineChartPro implements ChartPro {
     this._diagnostics.stop(); this._diagnosticObserver?.disconnect()
     if (this._diagnosticFrame !== null) cancelAnimationFrame(this._diagnosticFrame)
     const listeners = [...this._disposeListeners]
-    this._disposeListeners.clear(); this._selectionListeners.clear(); this._selection = null
+    this._disposeListeners.clear(); this._selectionListeners.clear(); this._themeListeners.clear(); this._selection = null
     try {
       for (const l of listeners) { try { l() } catch (e) { console.error('Chart disposal listener failed', e) } }
       this._dispose()
@@ -108,7 +121,10 @@ export default class KLineChartPro implements ChartPro {
       this._container?.classList.remove('klinecharts-pro'); this._container?.removeAttribute('data-theme'); this._container = null
     }
   }
-  setTheme (theme: string): void { this._container?.setAttribute('data-theme', theme); this._chartApi!.setTheme(theme) }
+  setTheme (theme: string | ThemeDefinition): void {
+    applyThemeCssVars(this._container, resolveTheme(theme))
+    this._chartApi!.setTheme(theme)
+  }
   getTheme (): string { return this._chartApi!.getTheme() }
   setStyles (styles: DeepPartial<Styles>): void { this._chartApi!.setStyles(styles) }
   getStyles (): Styles { return this._chartApi!.getStyles() }

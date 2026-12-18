@@ -1,4 +1,5 @@
 import type { KLineData, Styles, DeepPartial, Nullable, Chart } from 'klinecharts'
+import type { ThemeDefinition } from './theme'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -51,7 +52,7 @@ export interface ChartDiagnostic {
 }
 
 export interface ChartProOptions {
-  container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string; locale?: string
+  container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
   drawingBarVisible?: boolean; symbol: SymbolInfo; period: Period; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed: Datafeed; onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -66,7 +67,8 @@ export interface ChartPro {
   subscribeSelectionChange (listener: (selection: ChartSelection) => void): () => void
   subscribeDispose (listener: () => void): () => void
   setSelection (request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection>
-  setTheme (theme: string): void; getTheme (): string
+  setTheme (theme: string | ThemeDefinition): void; getTheme (): string
+  subscribeThemeChange (listener: (theme: string) => void): () => void
   setStyles (styles: DeepPartial<Styles>): void; getStyles (): Styles
   setLocale (locale: string): void; getLocale (): string
   setTimezone (timezone: string): void; getTimezone (): string
