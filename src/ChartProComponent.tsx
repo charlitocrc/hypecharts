@@ -66,12 +66,15 @@ import type { AggregatingDatafeed } from './datafeeds/aggregate'
 import i18n from './i18n'
 import { SymbolInfo, Period, ChartProOptions, ChartPro, DatafeedConfiguration, DatafeedSubscribeCallback, SymbolResolveError, SymbolSearchResult, ChartSelection, ChartSelectionRequest, ChartSelectionOptions } from './types'
 import { applyThemeCssVars, resolveTheme, themeToCanvasStyles, type ThemeDefinition } from './theme'
+import { ReplayController, REPLAY_SPEEDS, replayIntervalMs, type ReplaySpeed, type ReplayState } from './replay'
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period'>> {
+  symbol: SymbolInfo
+  period: Period
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -303,7 +306,10 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         batch(() => {
           selectionRequests.activate(operation)
           if (request.symbol !== undefined) setSymbol(nextSymbol)
-          if (request.period !== undefined) commitPeriod(request.period)
+          if (request.period !== undefined) {
+            const nextPeriod = typeof request.period === 'string' ? parsePeriodText(request.period) : request.period
+            if (nextPeriod) commitPeriod(nextPeriod)
+          }
           setRetryTick(t => t + 1)
         })
       } catch (cause) {
@@ -864,6 +870,111 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const [maximizedPane, setMaximizedPane] = createSignal<string | null>(null)
   const savedPaneHeights = new Map<string, number>()
 
+  const replay = new ReplayController()
+  const [replayState, setReplayState] = createSignal<ReplayState>(replay.getState())
+  let replayTimer: Nullable<ReturnType<typeof setInterval>> = null
+
+  const clearReplayTimer = () => { if (replayTimer !== null) { clearInterval(replayTimer); replayTimer = null } }
+  const syncReplayState = () => setReplayState(replay.getState())
+
+  const applyReplaySlice = (slice: KLineData[]) => {
+    rawData = slice
+    presentData()
+    refreshDataDrawings()
+    syncReplayState()
+  }
+
+  const startReplayAtIndex = (index: number): boolean => {
+    if (!widget || rawData.length < 2) return false
+    clearReplayTimer()
+    const source = replay.isActive() ? replay.stop() : rawData
+    const slice = replay.start(source, index)
+    if (!slice) return false
+    applyReplaySlice(slice)
+    return true
+  }
+
+  const startReplay = (timestamp?: number): boolean => {
+    if (!widget || rawData.length < 2) return false
+    clearReplayTimer()
+    const source = replay.isActive() ? replay.stop() : rawData
+    const slice = typeof timestamp === 'number'
+      ? replay.startAtTimestamp(source, timestamp)
+      : replay.start(source, Math.max(1, Math.floor(source.length * 0.5)))
+    if (!slice) return false
+    applyReplaySlice(slice)
+    return true
+  }
+
+  const enterReplayPicking = () => {
+    if (!widget || rawData.length < 2) return
+    clearReplayTimer()
+    if (replay.isActive()) {
+      const full = replay.stop()
+      rawData = full
+      presentData()
+    }
+    setReplayState(replay.enterPicking())
+  }
+
+  const stepReplayForward = () => {
+    if (!widget || !replay.isActive()) return
+    const next = replay.stepForward()
+    if (!next) { clearReplayTimer(); syncReplayState(); return }
+    rawData.push(next)
+    const type = untrack(candleType)
+    if (!isSynthetic(type)) widget.updateData(next)
+    else presentData()
+    refreshDataDrawings(true, next.timestamp)
+    if (replay.getState().status !== 'playing') clearReplayTimer()
+    syncReplayState()
+  }
+
+  const stepReplayBackward = () => {
+    if (!widget || !replay.isActive()) return
+    clearReplayTimer()
+    replay.setStatus('paused')
+    const slice = replay.stepBackward()
+    if (slice) applyReplaySlice(slice)
+    else syncReplayState()
+  }
+
+  const toggleReplayPlay = () => {
+    if (!replay.isActive()) return
+    if (replay.getState().status === 'playing') {
+      clearReplayTimer()
+      setReplayState(replay.setStatus('paused'))
+      return
+    }
+    setReplayState(replay.setStatus('playing'))
+    clearReplayTimer()
+    replayTimer = setInterval(stepReplayForward, replayIntervalMs(replay.getState().speed))
+  }
+
+  const setReplaySpeed = (speed: ReplaySpeed) => {
+    const state = replay.setSpeed(speed)
+    setReplayState(state)
+    if (state.status === 'playing') {
+      clearReplayTimer()
+      replayTimer = setInterval(stepReplayForward, replayIntervalMs(speed))
+    }
+  }
+
+  const stopReplay = () => {
+    clearReplayTimer()
+    if (replay.isActive()) {
+      const full = replay.stop()
+      if (full.length && widget) {
+        rawData = full
+        presentData()
+        refreshDataDrawings()
+      }
+    } else {
+      replay.stop()
+    }
+    syncReplayState()
+  }
+
   const restoreMaximizedPane = (): boolean => {
     const cur = maximizedPane()
     if (!cur || !widget) return false
@@ -1020,6 +1131,11 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   })
 
   const applyRealtimeBar = (data: KLineData) => {
+    if (replay.isActive()) {
+      replay.appendLiveBar(data)
+      syncReplayState()
+      return
+    }
     recovering?.live.add(data.timestamp)
     if (dataState() !== 'ok') setDataState('ok')
     const last = rawData[rawData.length - 1]
@@ -1061,9 +1177,10 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     setLocale, getLocale: () => locale(),
     setTimezone: tz => setTimezone({ key: tz, text: translateTimezone(props.timezone, locale()) }),
     getTimezone: () => timezone().key, setSymbol: applySymbol, getSymbol: () => symbol(), resolvedSymbol: () => symbol(),
-    setPeriod: changePeriod, getPeriod: () => period(), getChart: () => widget,
+    setPeriod: p => changePeriod(typeof p === 'string' ? (parsePeriodText(p) ?? untrack(period)) : p), getPeriod: () => period(), getChart: () => widget,
     getDrawings: () => snapshotDrawings().map(({ id, ...drawing }) => drawing),
     setDrawings: drawings => { if (widget) replaceDrawings(drawings) },
+    startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
 
@@ -1080,6 +1197,15 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   }
   const cancelLongPress = () => { if (longPressTimer) { window.clearTimeout(longPressTimer); longPressTimer = 0 } longPressOrigin = null }
   const handlePointerDown = (e: PointerEvent) => {
+    if (replayState().status === 'picking' && widget && widgetRef) {
+      const rect = widgetRef.getBoundingClientRect()
+      const pt = firstOf(widget.convertFromPixel([{ x: e.clientX - rect.left, y: e.clientY - rect.top }], { paneId: CANDLE_PANE }))
+      if (pt && typeof pt.dataIndex === 'number') {
+        e.preventDefault()
+        startReplayAtIndex(Math.max(1, Math.round(pt.dataIndex)))
+        return
+      }
+    }
     cancelLongPress()
     if (e.pointerType === 'mouse') return
     const { clientX: x, clientY: y } = e
@@ -1761,6 +1887,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         if (cancelDrawing() || clearMeasure() || closeModals()) return true
         if (workspaceModalVisible() && !pendingWorkspace) { setWorkspaceModalVisible(false); return true }
         if (drawingManagerVisible()) { setDrawingManagerVisible(false); return true }
+        if (replayState().status !== 'idle') { stopReplay(); return true }
         if (restoreMaximizedPane()) return true
         return false
       },
@@ -1818,6 +1945,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   })
 
   onCleanup(() => {
+    clearReplayTimer(); replay.stop()
     selectionRequests.cancel('disposed')
     resizeObserver?.disconnect(); resizeObserver = null
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null }
@@ -2142,10 +2270,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         onSetDefaultPreset={name => setDefaultDrawingPreset(drawing.name, name)} onSave={saveDrawing} onClose={() => setDrawingEditor(null)}/>
       }</Show>
       <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
-        onPeriodChange={changePeriod} onCandleTypeChange={changeCandleType}
+        onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
         onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
         onIndicatorClick={() => setIndicatorModalVisible(v => !v)}
         onSettingClick={() => setSettingModalVisible(v => !v)}
+        onReplayClick={() => replayState().status === 'idle' ? enterReplayPicking() : stopReplay()}
+        replayActive={replayState().status !== 'idle'}
         onScreenshotClick={() => { if (widget) setScreenshotUrl(widget.getConvertPictureUrl(true, 'jpeg', props.theme === 'dark' ? '#151517' : '#ffffff')) }}
         symbolLabel={searchAvailable() ? qualifiedSymbolName(symbol()) : ''}
         onSymbolClick={() => openSymbolSearch('symbol')} compareEnabled={searchAvailable()} onCompareClick={() => openSymbolSearch('compare')}
@@ -2170,6 +2300,29 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         </Show>
         <Show when={loadingVisible()}><Loading/></Show>
         <Show when={keyHint().length > 0}><div class="klinecharts-pro-key-hint">{keyHint()}</div></Show>
+        <Show when={replayState().status !== 'idle'}>
+          <div class="klinecharts-pro-replay-bar" role="toolbar" aria-label={i18n('bar_replay', props.locale)}>
+            <Show when={replayState().status === 'picking'} fallback={
+              <>
+                <button type="button" title={i18n('replay_pick_bar', props.locale)} aria-label={i18n('replay_pick_bar', props.locale)} onClick={enterReplayPicking}>✂</button>
+                <button type="button" title={i18n('replay_step_back', props.locale)} aria-label={i18n('replay_step_back', props.locale)} disabled={replayState().cursor <= 0} onClick={stepReplayBackward}>⏮</button>
+                <button type="button" class="replay-play" title={i18n(replayState().status === 'playing' ? 'replay_pause' : 'replay_play', props.locale)} aria-label={i18n(replayState().status === 'playing' ? 'replay_pause' : 'replay_play', props.locale)} onClick={toggleReplayPlay}>
+                  {replayState().status === 'playing' ? '⏸' : '▶'}
+                </button>
+                <button type="button" title={i18n('replay_step_forward', props.locale)} aria-label={i18n('replay_step_forward', props.locale)} disabled={replayState().cursor >= replayState().total - 1} onClick={stepReplayForward}>⏭</button>
+                <select aria-label={i18n('replay_speed', props.locale)} value={String(replayState().speed)} onChange={e => setReplaySpeed(Number(e.currentTarget.value) as ReplaySpeed)}>
+                  {REPLAY_SPEEDS.map(s => <option value={String(s)}>{s}x</option>)}
+                </select>
+                <span class="replay-progress">{replayState().cursor + 1} / {replayState().total}</span>
+                <button type="button" class="replay-exit" title={i18n('replay_exit', props.locale)} aria-label={i18n('replay_exit', props.locale)} onClick={stopReplay}>✕</button>
+              </>
+            }>
+              <span class="replay-prompt">{i18n('replay_pick_prompt', props.locale)}</span>
+              <button type="button" class="replay-start-mid" onClick={() => startReplay()}>{i18n('replay_start_mid', props.locale)}</button>
+              <button type="button" class="replay-exit" title={i18n('replay_exit', props.locale)} aria-label={i18n('replay_exit', props.locale)} onClick={stopReplay}>✕</button>
+            </Show>
+          </div>
+        </Show>
         <Show when={!loadingVisible() && dataState() !== 'ok'}>
           <Empty text={i18n(dataState() === 'error' ? 'load_failed' : 'no_data', props.locale)}>
             <Show when={dataState() === 'error'}><Button onClick={() => setRetryTick(t => t + 1)}>{i18n('retry', props.locale)}</Button></Show>

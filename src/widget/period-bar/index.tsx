@@ -10,6 +10,7 @@ export interface PeriodBarProps {
   symbolLabel: string; onSymbolClick: () => void; compareEnabled: boolean; onCompareClick: () => void
   onPeriodChange: (period: Period) => void; onIntervalBuilderClick?: () => void
   onCandleTypeChange: (type: ChartType) => void; onIndicatorClick: () => void; onSettingClick: () => void
+  onReplayClick?: () => void; replayActive?: boolean
   onScreenshotClick: () => void; canUndo: boolean; canRedo: boolean; undoTitle: string; redoTitle: string
   onUndo: () => void; onRedo: () => void; onWorkspaces: () => void; onObjects: () => void; objectsVisible: boolean
 }
@@ -107,6 +108,12 @@ const PeriodBar: Component<PeriodBarProps> = props => {
         <svg viewBox="0 0 20 20"><path d="M15.87 20H3.65C1.59 20 0 18.39 0 16.29V3.71C0 1.61 1.59 0 3.65 0H15.87C17.94 0 19.52 1.61 19.52 3.71c0 .65-.32.81-.95.81s-.95-.32-.95-.81c0-.97-.79-1.77-1.75-1.77H3.65c-.95 0-1.75.81-1.75 1.77V16.29c0 .97.79 1.77 1.75 1.77H15.87c.95 0 1.75-.81 1.75-1.77 0-.48.48-.97.95-.97s.95.48.95.97c0 1.94-1.59 3.71-3.65 3.71zm-.95-7.1c-.16 0-.48 0-.63-.16L11.27 9.35c-.32-.32-.32-.81 0-1.13s.79-.32 1.11 0l3.02 3.39c.32.32.32.81 0 1.13 0 .16-.16.16-.48.16zm-3.49.32c-.16 0-.32 0-.48-.16-.32-.32-.32-.65 0-.97l4.13-4.35c.32-.32.63-.32.95 0s.32.65 0 .97l-4.13 4.35c-.16.16-.32.16-.48.16zm-1.11-9.52c.32 0 1.11.16 1.11.97 0 .65-.95.48-1.27.48-1.43 0-1.9.81-2.06 1.45l-.32 1.94h1.59c.32 0 .63.32.63.65s-.32.65-.63.65H7.62L6.51 14.84Q6.35 16.29 5.4 16.29 4.44 16.29 4.92 14.84L6.03 10H4.6c-.32 0-.63-.32-.63-.65 0-.65.32-.81.63-.81h1.75l.48-2.1C7.14 3.71 9.52 3.55 10.32 3.71zm8.1 2.9c.16-.48.48-.65.95-.65.48.16.63.48.63.97l-1.59 6.45c-.16.48-.48.65-.95.65-.48-.16-.63-.48-.63-.97l1.59-6.45z" /></svg>
         <span>{t('indicator')}</span>
       </div>
+      <Show when={props.onReplayClick}>
+        <div class={`item tools ${props.replayActive ? 'selected' : ''}`} role="button" tabIndex={0} aria-label={t('bar_replay')} aria-pressed={!!props.replayActive} title={t('bar_replay')} onKeyDown={actKey} onClick={props.onReplayClick}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.5 4.5 3.5 10l6 5.5v-11Zm7 0-6 5.5 6 5.5v-11Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+          <span>{t('bar_replay')}</span>
+        </div>
+      </Show>
       <Show when={props.period.timespan !== 'second'}>
         <div class="candle-type-wrapper">
           <div class={`item tools candle-type ${candleTypeMenuOpen() ? 'active' : ''}`} role="button" tabIndex={0} aria-label={t('candle_type')} aria-haspopup="menu" aria-expanded={candleTypeMenuOpen()} title={t('candle_type')} onKeyDown={actKey}
