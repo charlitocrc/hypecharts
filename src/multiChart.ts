@@ -19,7 +19,7 @@ interface ChartStoreInternals {
 const internalsOf = (chart: ChartPro): ChartStoreInternals | null =>
   (chart.getChart() as unknown as { getChartStore?: () => ChartStoreInternals } | null)?.getChartStore?.() ?? null
 
-export interface ChartSyncGroupOptions { range?: boolean; crosshair?: boolean; symbol?: boolean; period?: boolean }
+export interface ChartSyncGroupOptions { range?: boolean; crosshair?: boolean; symbol?: boolean; period?: boolean; drawings?: boolean }
 export interface ChartSyncGroup {
   add (chart: ChartPro): void; remove (chart: ChartPro): void
   getOptions (): Required<ChartSyncGroupOptions>; setOptions (options: ChartSyncGroupOptions): void; destroy (): void
@@ -34,8 +34,8 @@ const symId = (s: ChartSelection) => `${s.symbol.exchange ?? ''}:${s.symbol.mark
 const perId = (s: ChartSelection) => `${s.period.multiplier}:${s.period.timespan}`
 
 export function createChartSyncGroup (options: ChartSyncGroupOptions = {}): ChartSyncGroup {
-  const settings: Required<ChartSyncGroupOptions> = { range: true, crosshair: true, symbol: false, period: false }
-  const assign = (next: ChartSyncGroupOptions) => { for (const k of ['range', 'crosshair', 'symbol', 'period'] as const) if (typeof next[k] === 'boolean') settings[k] = next[k]! }
+  const settings: Required<ChartSyncGroupOptions> = { range: true, crosshair: true, symbol: false, period: false, drawings: false }
+  const assign = (next: ChartSyncGroupOptions) => { for (const k of ['range', 'crosshair', 'symbol', 'period', 'drawings'] as const) if (typeof next[k] === 'boolean') settings[k] = next[k]! }
   assign(options)
   const members: GroupMember[] = []
   let owner: GroupMember | null = null, range: { from: number; to: number } | null = null, destroyed = false
@@ -112,6 +112,17 @@ export function createChartSyncGroup (options: ChartSyncGroupOptions = {}): Char
       try { store!.getCrosshairStore().set({ x, paneId: 'candle_pane' }) } finally { t.applying = false }
     }
   }
+  const syncDrawingsFrom = (src: GroupMember, drawings?: import('./persist').StoredDrawing[], targets = members.filter(m => m !== src)) => {
+    if (!settings.drawings || !src.active || src.applying || !src.selection) return
+    const payload = drawings ?? src.chart.getDrawings?.()
+    if (!payload) return
+    const srcSym = symId(src.selection)
+    for (const t of targets) {
+      if (!t.active || t.applying || !t.selection || symId(t.selection) !== srcSym || !t.chart.setDrawings) continue
+      t.applying = true
+      try { t.chart.setDrawings(JSON.parse(JSON.stringify(payload))) } finally { t.applying = false }
+    }
+  }
   const applyLinks = (src: GroupMember, targets = members.filter(m => m !== src)) => {
     const sel = src.selection
     if (!sel) return
@@ -158,6 +169,7 @@ export function createChartSyncGroup (options: ChartSyncGroupOptions = {}): Char
       const acts: Array<[ActionType, (d: any) => void]> = [[ActionType.OnVisibleRangeChange, rangeL], [ActionType.OnCrosshairChange, crossL], [ActionType.OnZoom, intentL], [ActionType.OnScroll, intentL]]
       acts.forEach(([a, fn]) => { core.subscribeAction(a, fn); m.release.push(() => core.unsubscribeAction(a, fn)) })
       m.release.push(chart.subscribeSelectionChange(s => onSelection(m, s)), chart.subscribeDispose(() => remove(chart)))
+      if (chart.subscribeDrawingsChange) m.release.push(chart.subscribeDrawingsChange(d => syncDrawingsFrom(m, d)))
       const anchor = members.find(o => o !== m && o.selection)
       if (anchor) applyLinks(anchor, [m])
       range ? alignMembers() : onRange(m)
@@ -170,7 +182,10 @@ export function createChartSyncGroup (options: ChartSyncGroupOptions = {}): Char
       assign(next)
       if (!settings.crosshair) members.forEach(clearCrosshair)
       const anchor = owner ?? members[0]
-      if (anchor) applyLinks(anchor)
+      if (anchor) {
+        applyLinks(anchor)
+        if (settings.drawings) syncDrawingsFrom(anchor)
+      }
       if (settings.range) {
         if (!wasRange && anchor) { const g = geometryOf(anchor); range = g ? captureRange(anchor, g) : null; anchor.geometry = g }
         if (!range && anchor) { anchor.geometry = undefined; onRange(anchor) } else alignMembers()

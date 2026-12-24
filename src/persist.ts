@@ -22,7 +22,7 @@ export interface StoredSettings {
   styles?: any; timezone?: string; drawingBarVisible?: boolean; cursorMode?: 'arrow' | 'crosshair'
   chartType?: string; preSecondChartType?: string; barCountdown?: boolean; performanceMode?: boolean; customIntervals?: string[]
 }
-export interface PlotStyle { color?: string; size?: number; style?: 'solid' | 'dashed'; visible?: boolean; upColor?: string; downColor?: string; opacity?: number }
+export interface PlotStyle { color?: string; size?: number; style?: 'solid' | 'dashed'; visible?: boolean; upColor?: string; downColor?: string; opacity?: number; levels?: number[] }
 export interface StoredCompareTarget { exchange?: string; market?: string; ticker: string; shortName?: string; name?: string; mode?: 'pinned' | 'independent' | 'raw' }
 export interface StoredIndicator {
   name: string; calcParams?: number[]; visible?: boolean; plots?: Record<string, PlotStyle>; height?: number
@@ -133,6 +133,9 @@ export function toPlotStyles (value: unknown): Record<string, PlotStyle> | undef
     if (hexOk(raw.upColor)) p.upColor = raw.upColor
     if (hexOk(raw.downColor)) p.downColor = raw.downColor
     if (typeof raw.opacity === 'number' && Number.isFinite(raw.opacity) && raw.opacity >= 0 && raw.opacity <= 100) p.opacity = raw.opacity
+    if (Array.isArray(raw.levels) && raw.levels.length > 0 && raw.levels.length <= 12 && raw.levels.every((n: unknown) => typeof n === 'number' && Number.isFinite(n))) {
+      p.levels = [...raw.levels]
+    }
     if (Object.keys(p).length) out[k] = p
   }
   return Object.keys(out).length ? out : undefined

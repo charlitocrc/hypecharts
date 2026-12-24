@@ -165,7 +165,11 @@ export const ichimoku = ind<IchimokuResult>('ICHIMOKU', {
     return out
   },
   draw: ({ ctx, indicator, visibleRange, xAxis, yAxis }) => {
-    ctx.globalAlpha = 0.14
+    const cloud = (indicator.styles as any)?.plots?.cloud
+    if (cloud?.visible === false) return false
+    ctx.globalAlpha = typeof cloud?.opacity === 'number' ? Math.max(0, Math.min(1, cloud.opacity / 100)) : 0.14
+    const upColor = cloud?.color || cloud?.upColor || '#26a69a'
+    const downColor = cloud?.color || cloud?.downColor || '#ef5350'
     for (let i = Math.max(1, visibleRange.from), to = Math.min(indicator.result.length, visibleRange.to); i < to; i++) {
       const p = indicator.result[i - 1], c = indicator.result[i]
       if (p.spanA === undefined || p.spanB === undefined || c.spanA === undefined || c.spanB === undefined) continue
@@ -176,7 +180,7 @@ export const ichimoku = ind<IchimokuResult>('ICHIMOKU', {
       ctx.lineTo(x1, yAxis.convertToPixel(c.spanB))
       ctx.lineTo(x0, yAxis.convertToPixel(p.spanB))
       ctx.closePath()
-      ctx.fillStyle = c.spanA + p.spanA >= c.spanB + p.spanB ? '#26a69a' : '#ef5350'
+      ctx.fillStyle = c.spanA + p.spanA >= c.spanB + p.spanB ? upColor : downColor
       ctx.fill()
     }
     return false

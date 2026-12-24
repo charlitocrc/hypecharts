@@ -25,6 +25,7 @@ export default class KLineChartPro implements ChartPro {
   private _selection: ChartSelection | null = null
   private _selectionListeners = new Set<(selection: ChartSelection) => void>()
   private _themeListeners = new Set<(theme: string) => void>()
+  private _drawingsListeners = new Set<(drawings: import('./persist').StoredDrawing[]) => void>()
   private _disposeListeners = new Set<() => void>()
   private _disposing = false
 
@@ -52,6 +53,12 @@ export default class KLineChartPro implements ChartPro {
           for (const l of [...this._themeListeners]) {
             if (this._disposing) break
             try { l(name) } catch (e) { console.error('Chart theme listener failed', e) }
+          }
+        }}
+        onDrawingsChange={drawings => {
+          for (const l of [...this._drawingsListeners]) {
+            if (this._disposing) break
+            try { l(drawings) } catch (e) { console.error('Chart drawings listener failed', e) }
           }
         }}
         onSelectionChange={selection => {
@@ -98,6 +105,13 @@ export default class KLineChartPro implements ChartPro {
     this._themeListeners.add(listener)
     return () => { this._themeListeners.delete(listener) }
   }
+  getDrawings (): import('./persist').StoredDrawing[] { return this._chartApi?.getDrawings?.() ?? [] }
+  setDrawings (drawings: import('./persist').StoredDrawing[]): void { this._chartApi?.setDrawings?.(drawings) }
+  subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void {
+    if (this._disposing || this._dispose === null) return () => {}
+    this._drawingsListeners.add(listener)
+    return () => { this._drawingsListeners.delete(listener) }
+  }
   subscribeDispose (listener: () => void): () => void {
     if (this._disposing || this._dispose === null) return () => {}
     this._disposeListeners.add(listener)
@@ -112,7 +126,7 @@ export default class KLineChartPro implements ChartPro {
     this._diagnostics.stop(); this._diagnosticObserver?.disconnect()
     if (this._diagnosticFrame !== null) cancelAnimationFrame(this._diagnosticFrame)
     const listeners = [...this._disposeListeners]
-    this._disposeListeners.clear(); this._selectionListeners.clear(); this._themeListeners.clear(); this._selection = null
+    this._disposeListeners.clear(); this._selectionListeners.clear(); this._themeListeners.clear(); this._drawingsListeners.clear(); this._selection = null
     try {
       for (const l of listeners) { try { l() } catch (e) { console.error('Chart disposal listener failed', e) } }
       this._dispose()

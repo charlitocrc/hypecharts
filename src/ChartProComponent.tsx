@@ -69,7 +69,7 @@ import { applyThemeCssVars, resolveTheme, themeToCanvasStyles, type ThemeDefinit
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
-export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDispose'>
+export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose'>
 
 export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic'>> {
   ref: (chart: ChartProComponentApi) => void
@@ -77,6 +77,7 @@ export interface ChartProComponentProps extends Required<Omit<ChartProOptions, '
   onSymbolResolveError?: (error: SymbolResolveError) => void
   onSelectionChange?: (selection: ChartSelection) => void
   onThemeChange?: (theme: string) => void
+  onDrawingsChange?: (drawings: StoredDrawing[]) => void
 }
 
 interface ChartSnapshot {
@@ -860,6 +861,39 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     void refreshHtfIndicators(); void refreshCompares()
   }
 
+  const [maximizedPane, setMaximizedPane] = createSignal<string | null>(null)
+  const savedPaneHeights = new Map<string, number>()
+
+  const restoreMaximizedPane = (): boolean => {
+    const cur = maximizedPane()
+    if (!cur || !widget) return false
+    for (const [id, height] of savedPaneHeights) {
+      if (widget.getDom(id) !== null) widget.setPaneOptions({ id, height })
+    }
+    savedPaneHeights.clear()
+    setMaximizedPane(null)
+    return true
+  }
+
+  const toggleMaximizePane = (paneId: string) => {
+    if (!widget || loadingVisible()) return
+    if (maximizedPane() === paneId) { restoreMaximizedPane(); return }
+    const order = widget.getPaneOrder()
+    if (!order.includes(paneId)) return
+    if (savedPaneHeights.size === 0) {
+      for (const id of order) {
+        const h = widget.getSize(id, DomPosition.Main)?.height
+        if (typeof h === 'number' && h > 0) savedPaneHeights.set(id, h)
+      }
+    }
+    const totalHeight = widgetRef?.getBoundingClientRect().height ?? 480
+    const targetHeight = Math.max(200, Math.round(totalHeight - 48))
+    for (const id of order) {
+      widget.setPaneOptions({ id, height: id === paneId ? targetHeight : 24 })
+    }
+    setMaximizedPane(paneId)
+  }
+
   const reorderPane = (paneId: string, direction: -1 | 1) => {
     if (!widget || loadingVisible()) return
     const order = widget.getPaneOrder(), idx = order.indexOf(paneId), target = idx + direction
@@ -1028,6 +1062,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     setTimezone: tz => setTimezone({ key: tz, text: translateTimezone(props.timezone, locale()) }),
     getTimezone: () => timezone().key, setSymbol: applySymbol, getSymbol: () => symbol(), resolvedSymbol: () => symbol(),
     setPeriod: changePeriod, getPeriod: () => period(), getChart: () => widget,
+    getDrawings: () => snapshotDrawings().map(({ id, ...drawing }) => drawing),
+    setDrawings: drawings => { if (widget) replaceDrawings(drawings) },
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
 
@@ -1117,8 +1153,10 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const persistDrawings = (label = historyLabel('history_drawing')) => {
     if (restoring || drawingTransaction || !widget) return
     const out = snapshotDrawings()
-    write(drawingsKey(restoredTicker ?? symbolKey(symbol())), out.map(({ id, ...drawing }) => drawing))
+    const stored = out.map(({ id, ...drawing }) => drawing)
+    write(drawingsKey(restoredTicker ?? symbolKey(symbol())), stored)
     recordHistory(label, out); setDrawingItems(out)
+    props.onDrawingsChange?.(stored)
   }
 
   const mutateDrawings = (action: () => void, label = historyLabel('history_drawings')) => {
@@ -1723,6 +1761,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         if (cancelDrawing() || clearMeasure() || closeModals()) return true
         if (workspaceModalVisible() && !pendingWorkspace) { setWorkspaceModalVisible(false); return true }
         if (drawingManagerVisible()) { setDrawingManagerVisible(false); return true }
+        if (restoreMaximizedPane()) return true
         return false
       },
       onDelete: removeSelectedDrawing, onCopy: copyObjects, onPaste: pasteObjects,
@@ -2086,6 +2125,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             return idx < 0 ? undefined : { up: idx > 0, down: idx < order.length - 1 }
           })()}
           onReorderPane={dir => { reorderPane(indicatorSettingModalParams().paneId, dir); closeIndicatorSettings() }}
+          paneMaximized={maximizedPane() === indicatorSettingModalParams().paneId}
+          onToggleMaximizePane={() => { toggleMaximizePane(indicatorSettingModalParams().paneId); closeIndicatorSettings() }}
           onMovePane={targetPaneId => { const cur = indicatorSettingModalParams(); moveIndicatorToPane(cur.indicatorName, cur.paneId, targetPaneId) }}
           onConfirm={(params, plots, inputs) => {
             const mp = indicatorSettingModalParams()

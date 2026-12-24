@@ -83,6 +83,7 @@ export function SuperchartsPage () {
   const [linkSymbol, setLinkSymbol] = useState(initialSaved?.links?.symbol ?? false)
   const [linkPeriod, setLinkPeriod] = useState(initialSaved?.links?.period ?? false)
   const [linkCrosshair, setLinkCrosshair] = useState(initialSaved?.links?.crosshair !== false)
+  const [linkDrawings, setLinkDrawings] = useState(initialSaved?.links?.drawings === true)
   const [theme, setTheme] = useState<SuperchartsTheme>(() => resolveTheme(initialSaved?.theme ?? 'dark').name)
   const [availableThemes, setAvailableThemes] = useState<RegisteredTheme[]>(() => getThemes())
   const [watchlistOpen, setWatchlistOpen] = useState(initialUi.watchlistOpen)
@@ -229,7 +230,8 @@ export function SuperchartsPage () {
         links: {
           symbol: syncGroupRef.current?.getOptions().symbol ?? false,
           period: syncGroupRef.current?.getOptions().period ?? false,
-          crosshair: syncGroupRef.current?.getOptions().crosshair ?? true
+          crosshair: syncGroupRef.current?.getOptions().crosshair ?? true,
+          drawings: syncGroupRef.current?.getOptions().drawings ?? false
         },
         cells: chartsRef.current.map((chart, index) => {
           if (!chart.getChart()) return {}
@@ -371,7 +373,8 @@ export function SuperchartsPage () {
         symbol: !restoring && saved?.links?.symbol === true,
         period: !restoring && saved?.links?.period === true,
         range: !restoring,
-        crosshair: !restoring && saved?.links?.crosshair !== false
+        crosshair: !restoring && saved?.links?.crosshair !== false,
+        drawings: !restoring && saved?.links?.drawings === true
       },
       resizable: true,
       sizes: saved?.sizes,
@@ -837,6 +840,18 @@ export function SuperchartsPage () {
                         }}
                       />
                       <span>Crosshair</span>
+                    </label>
+                    <label className="sc-popover-check">
+                      <input
+                        type="checkbox"
+                        checked={linkDrawings}
+                        onChange={e => {
+                          setLinkDrawings(e.target.checked)
+                          syncGroupRef.current?.setOptions({ drawings: e.target.checked })
+                          saveWorkspace()
+                        }}
+                      />
+                      <span>Drawings</span>
                     </label>
                   </>
                 )}

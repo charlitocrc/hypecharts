@@ -6,8 +6,8 @@ import { indicatorType, PlotStyle } from '../../persist'
 import { PRICE_SOURCES, type PriceSourceOption } from '../../indicator/timeframe'
 import data, { IndicatorParamConfig } from './data'
 import {
-  IndicatorParamError, PlotDraft, applyPlotStyles, createDefaultParamDrafts,
-  createParamDrafts, diffPlotStyles, stepParamDraft, validateParamDrafts
+  GUIDE_LEVEL_DEFAULTS, IndicatorParamError, PlotDraft, applyPlotStyles, createDefaultParamDrafts,
+  createParamDrafts, diffPlotStyles, parseGuideLevels, stepParamDraft, validateParamDrafts
 } from './model'
 
 export interface IndicatorCalcInputs { source: PriceSourceOption; offset: number; timeframe: string }
@@ -22,6 +22,7 @@ export interface IndicatorSettingModalProps {
   onSaveTemplate?: (name: string, template: { typeId: string; calcParams?: number[]; plots?: Record<string, PlotStyle>; source?: string; offset?: number; timeframe?: string }) => void
   moveTargets?: Array<{ id: string; label: string }>; onMovePane?: (targetPaneId: string) => void
   paneOrder?: { up: boolean; down: boolean }; onReorderPane?: (direction: -1 | 1) => void
+  paneMaximized?: boolean; onToggleMaximizePane?: () => void
 }
 
 const SIZES = [1, 2, 3, 4]
@@ -38,8 +39,21 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
   )
   const [offset, setOffset] = createSignal(typeof props.params.offset === 'number' && props.params.offset !== 0 ? String(Math.round(props.params.offset)) : '')
   const [timeframe, setTimeframe] = createSignal(props.params.timeframe ?? '')
+  const defaultGuides = () => GUIDE_LEVEL_DEFAULTS[type()]
+  const [guideText, setGuideText] = createSignal(
+    (props.params.plotStyles?.guides?.levels ?? defaultGuides() ?? []).join(', ')
+  )
   const [templateName, setTemplateName] = createSignal('')
   const inputs = (): IndicatorCalcInputs => ({ source: source(), offset: offset().trim() === '' ? 0 : (Number(offset()) || 0), timeframe: timeframe() })
+  const mergedPlots = (): Record<string, PlotStyle> | undefined => {
+    const diff = diffPlotStyles(props.params.plots, plots())
+    const def = defaultGuides()
+    if (!def) return diff
+    const parsed = parseGuideLevels(guideText())
+    const same = parsed && parsed.length === def.length && parsed.every((v, i) => v === def[i])
+    if (!parsed || same) return diff
+    return { ...(diff ?? {}), guides: { ...(diff?.guides ?? {}), levels: parsed } }
+  }
   const updatePlot = (i: number, patch: Partial<PlotDraft>) => setPlots(cur => cur.map((p, k) => k === i ? { ...p, ...patch } : p))
   const updateDraft = (i: number, v: string) => setDrafts(cur => cur.map((x, k) => k === i ? v : x))
 
@@ -55,14 +69,14 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
   const apply = () => {
     const res = validation()
     if (!res.isValid) return
-    props.onConfirm(config().length > 0 ? res.values : null, diffPlotStyles(props.params.plots, plots()), inputs())
+    props.onConfirm(config().length > 0 ? res.values : null, mergedPlots(), inputs())
     props.onClose()
   }
 
   const saveTemplate = () => {
     const name = templateName().trim()
     if (!name || !props.onSaveTemplate) return
-    const res = validation(), pl = diffPlotStyles(props.params.plots, plots()), calc = inputs()
+    const res = validation(), pl = mergedPlots(), calc = inputs()
     props.onSaveTemplate(name, {
       typeId: type(),
       ...(config().length > 0 && res.isValid ? { calcParams: res.values } : {}),
@@ -85,6 +99,14 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
             <div class="pane-order-controls">
               <button type="button" aria-label={t('indicator_pane_up')} title={t('indicator_pane_up')} disabled={!props.paneOrder?.up} onClick={() => props.onReorderPane?.(-1)}>↑</button>
               <button type="button" aria-label={t('indicator_pane_down')} title={t('indicator_pane_down')} disabled={!props.paneOrder?.down} onClick={() => props.onReorderPane?.(1)}>↓</button>
+              <Show when={props.onToggleMaximizePane}>
+                <button
+                  type="button"
+                  aria-label={t(props.paneMaximized ? 'indicator_pane_restore' : 'indicator_pane_maximize')}
+                  title={t(props.paneMaximized ? 'indicator_pane_restore' : 'indicator_pane_maximize')}
+                  onClick={() => props.onToggleMaximizePane?.()}
+                >{props.paneMaximized ? '⤡' : '⤢'}</button>
+              </Show>
             </div>
           </Show>
           <Show when={(props.moveTargets?.length ?? 0) > 0 && props.onMovePane}>
@@ -188,12 +210,23 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
                   </span>
                 </div>
               )}</Index>
+              <Show when={defaultGuides()}>
+                <div class="parameter-row">
+                  <div class="parameter-copy">
+                    <label for="indicator-guide-levels">{t('indicator_guide_levels')}</label>
+                    <div class="parameter-meta"><span>{t('indicator_param_default')}: {defaultGuides()!.join(', ')}</span></div>
+                  </div>
+                  <div class="parameter-control">
+                    <input id="indicator-guide-levels" type="text" autocomplete="off" value={guideText()} onInput={e => setGuideText(e.currentTarget.value)} />
+                  </div>
+                </div>
+              </Show>
             </div>
           </Show>
         </div>
 
         <div class="klinecharts-pro-indicator-setting-actions">
-          <button type="button" class="reset-button" onClick={() => { setDrafts(createDefaultParamDrafts(config())); setPlots(props.params.plots); setSource('close'); setOffset(''); setTimeframe('') }}>{t('restore_default')}</button>
+          <button type="button" class="reset-button" onClick={() => { setDrafts(createDefaultParamDrafts(config())); setPlots(props.params.plots); setGuideText((defaultGuides() ?? []).join(', ')); setSource('close'); setOffset(''); setTimeframe('') }}>{t('restore_default')}</button>
           <div class="primary-actions">
             <button type="button" class="cancel-button" onClick={props.onClose}>{t('cancel')}</button>
             <button type="submit" class="apply-button" disabled={!validation().isValid}>{t('apply')}</button>

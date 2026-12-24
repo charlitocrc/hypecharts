@@ -333,12 +333,15 @@ export const fillTriangle = (ctx: CanvasRenderingContext2D, x: number, y: number
 }
 
 export const guideLines = (levels: number[]): IndicatorDrawCallback =>
-  ({ ctx, bounding, defaultStyles, yAxis }) => {
-    ctx.globalAlpha = 0.35
+  ({ ctx, bounding, defaultStyles, indicator, yAxis }) => {
+    const custom = (indicator.styles as any)?.plots?.guides
+    if (custom?.visible === false) return false
+    const active = Array.isArray(custom?.levels) && custom.levels.length > 0 ? custom.levels : levels
+    ctx.globalAlpha = typeof custom?.opacity === 'number' ? Math.max(0.05, Math.min(1, custom.opacity / 100)) : 0.35
     ctx.lineWidth = 1
-    ctx.strokeStyle = defaultStyles.lines[0]?.color ?? '#76808f'
+    ctx.strokeStyle = custom?.color ?? defaultStyles.lines[0]?.color ?? '#76808f'
     ctx.setLineDash([4, 4])
-    for (const level of levels) {
+    for (const level of active) {
       const y = Math.round(yAxis.convertToPixel(level)) + 0.5
       ctx.beginPath()
       ctx.moveTo(0, y)

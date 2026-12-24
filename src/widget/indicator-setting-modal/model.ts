@@ -20,11 +20,27 @@ export const toHexColor = (color: unknown, fallback = '#888888'): string => {
 
 const GROUPS: Record<string, string> = { line: 'lines', bar: 'bars', circle: 'circles' }
 
+export const GUIDE_LEVEL_DEFAULTS: Record<string, number[]> = {
+  RSI: [20, 80],
+  KDJ: [20, 80],
+  WR: [-20, -80],
+  RCI: [80, 0, -80],
+  WOODIES_CCI: [100, 0, -100],
+  MAJORITY_RULE: [50],
+  TECH_RATINGS: [0.5, 0, -0.5]
+}
+
+export const parseGuideLevels = (raw: string): number[] | null => {
+  const parts = raw.split(/[\s,;]+/).filter(Boolean)
+  if (!parts.length || parts.length > 12 || !parts.every(p => /^-?(\d+\.?\d*|\.\d+)$/.test(p))) return null
+  return [...new Set(parts.map(Number))]
+}
+
 export const plotDefaults = (indicator: any, defaultStyles: any, dataList: unknown[]): PlotDraft[] => {
   const counts: Record<string, number> = {}, last = dataList.length - 1, res = indicator?.result ?? []
   const data = { prev: { kLineData: dataList[last - 1], indicatorData: res[last - 1] }, current: { kLineData: dataList[last], indicatorData: res[last] }, next: { kLineData: undefined, indicatorData: undefined } }
   const barBase = defaultStyles?.bars?.[0] ?? {}
-  return (indicator?.figures ?? []).flatMap((fig: any): PlotDraft[] => {
+  const basePlots = (indicator?.figures ?? []).flatMap((fig: any): PlotDraft[] => {
     const group = GROUPS[fig.type]
     if (!group || typeof fig.key !== 'string') return []
     const list = defaultStyles?.[group] ?? []
@@ -42,6 +58,14 @@ export const plotDefaults = (indicator: any, defaultStyles: any, dataList: unkno
       opacity: 100, visible: true
     }]
   })
+  if (String(indicator?.name ?? '').split('~')[0] === 'ICHIMOKU') {
+    basePlots.push({
+      key: 'cloud', title: 'Cloud', line: false, bar: true,
+      color: '', upColor: '#26a69a', downColor: '#ef5350',
+      size: 1, style: 'solid', opacity: 14, visible: true
+    })
+  }
+  return basePlots
 }
 
 export const applyPlotStyles = (defaults: PlotDraft[], overrides?: Record<string, PlotStyle>): PlotDraft[] =>
@@ -60,7 +84,7 @@ export const diffPlotStyles = (defaults: PlotDraft[], drafts: PlotDraft[]): Reco
     } else if (d.color !== b.color) pl.color = d.color
     if (d.line && d.size !== b.size) pl.size = d.size
     if (d.line && d.style !== b.style) pl.style = d.style
-    if (d.opacity !== b.opacity && d.opacity < 100) pl.opacity = d.opacity
+    if (d.opacity !== b.opacity) pl.opacity = d.opacity
     if (d.visible !== b.visible) pl.visible = d.visible
     if (Object.keys(pl).length) out[d.key] = pl
   }

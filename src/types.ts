@@ -69,6 +69,9 @@ export interface ChartPro {
   setSelection (request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection>
   setTheme (theme: string | ThemeDefinition): void; getTheme (): string
   subscribeThemeChange (listener: (theme: string) => void): () => void
+  getDrawings? (): import('./persist').StoredDrawing[]
+  setDrawings? (drawings: import('./persist').StoredDrawing[]): void
+  subscribeDrawingsChange? (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void
   setStyles (styles: DeepPartial<Styles>): void; getStyles (): Styles
   setLocale (locale: string): void; getLocale (): string
   setTimezone (timezone: string): void; getTimezone (): string

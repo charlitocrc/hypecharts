@@ -133,7 +133,7 @@ export interface SavedWorkspace {
   theme?: SuperchartsTheme
   cells: SavedCell[]
   sizes?: Partial<ChartGridSizes>
-  links?: { symbol: boolean, period: boolean, crosshair?: boolean }
+  links?: { symbol: boolean, period: boolean, crosshair?: boolean, drawings?: boolean }
 }
 
 export function readWorkspace (): SavedWorkspace | null {
