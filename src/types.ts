@@ -92,6 +92,40 @@ export interface ChartHeaderButton {
   onClick: () => void
 }
 
+export interface ChartContextMenuItem {
+  id: string
+  label: string
+  value?: string
+  disabled?: boolean
+  separatorBefore?: boolean
+  onClick: () => void
+}
+
+export interface ChartContextMenuContext {
+  price?: number
+  formattedPrice: string
+  timestamp?: number
+  symbol: SymbolInfo
+  period: Period
+}
+
+export interface ChartWatermarkConfig {
+  text?: string
+  subtext?: string
+  color?: string
+  fontSize?: number
+  opacity?: number
+}
+
+export type ChartWatermarkOptions = boolean | string | ChartWatermarkConfig
+
+export interface ChartCustomFormatters {
+  formatDate?: (timestamp: number, type: 'xAxis' | 'crosshair' | 'tooltip') => string
+  formatBigNumber?: (value: string | number) => string
+  /** Formats prices in the main OHLCV tooltip and right-click context menu. */
+  formatPrice?: (price: number) => string
+}
+
 /**
  * Configuration options for constructing a `HypeChart` / `KLineChartPro` instance.
  *
@@ -111,7 +145,10 @@ export interface ChartHeaderButton {
  */
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
+  drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption
+  watermark?: ChartWatermarkOptions; formatters?: ChartCustomFormatters
+  onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
+  symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed?: Datafeed; data?: KLineData[]; exchange?: BuiltinExchange
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -178,6 +215,7 @@ export interface ChartPro {
   captureScreenshot (options?: ScreenshotOptions): string | null
   addHeaderButton (button: ChartHeaderButton): () => void
   removeHeaderButton (id: string): void
+  setWatermark (watermark?: ChartWatermarkOptions): void
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

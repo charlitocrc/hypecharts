@@ -54,13 +54,17 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     onReady: props.onReady,
     onSelectionChange: props.onSelectionChange,
     onThemeChange: props.onThemeChange,
-    onDrawingsChange: props.onDrawingsChange
+    onDrawingsChange: props.onDrawingsChange,
+    onContextMenu: props.onContextMenu,
+    formatters: props.formatters
   })
   callbacksRef.current = {
     onReady: props.onReady,
     onSelectionChange: props.onSelectionChange,
     onThemeChange: props.onThemeChange,
-    onDrawingsChange: props.onDrawingsChange
+    onDrawingsChange: props.onDrawingsChange,
+    onContextMenu: props.onContextMenu,
+    formatters: props.formatters
   }
 
   useImperativeHandle(ref, () => ({
@@ -102,6 +106,13 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         features: props.features,
         headerButtons: props.headerButtons,
         storage: props.storage,
+        watermark: props.watermark,
+        formatters: props.formatters ? {
+          ...(props.formatters.formatDate ? { formatDate: (ts, type) => callbacksRef.current.formatters!.formatDate!(ts, type) } : {}),
+          ...(props.formatters.formatBigNumber ? { formatBigNumber: v => callbacksRef.current.formatters!.formatBigNumber!(v) } : {}),
+          ...(props.formatters.formatPrice ? { formatPrice: p => callbacksRef.current.formatters!.formatPrice!(p) } : {})
+        } : undefined,
+        onContextMenu: props.onContextMenu ? ctx => callbacksRef.current.onContextMenu?.(ctx) : undefined,
         periods: props.periods,
         quickPeriods: props.quickPeriods,
         mainIndicators: props.mainIndicators,
@@ -197,6 +208,12 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       chart.setStyles(props.styles)
     }
   }, [props.styles])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current) return
+    chart.setWatermark(props.watermark)
+  }, [props.watermark])
 
   return createElement('div', {
     ref: containerRef,

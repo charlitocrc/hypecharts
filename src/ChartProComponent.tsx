@@ -5,7 +5,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { createSignal, createEffect, createMemo, onMount, Show, onCleanup, startTransition, untrack, Component, batch } from 'solid-js'
+import { createSignal, createEffect, createMemo, onMount, Show, For, onCleanup, startTransition, untrack, Component, batch } from 'solid-js'
 import {
   init, dispose, utils, Nullable, Chart, OverlayMode, OverlayCreate, Styles,
   TooltipIconPosition, ActionType, PaneOptions, Indicator, DomPosition, FormatDateType,
@@ -72,11 +72,14 @@ import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'onContextMenu'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
   headerButtons?: import('./types').ChartHeaderButton[]
+  watermark?: import('./types').ChartWatermarkOptions
+  formatters?: import('./types').ChartCustomFormatters
+  onContextMenu?: (ctx: import('./types').ChartContextMenuContext) => import('./types').ChartContextMenuItem[] | undefined | void
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -172,13 +175,31 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     const bar = candleStyles?.bar
     const valueColor = k.close > k.open ? (bar?.upColor ?? '#10B981') : (k.close < k.open ? (bar?.downColor ?? '#ba4a4a') : (bar?.noChangeColor ?? '#888888'))
     const s = symbol()
-    const price = (v: number) => utils.formatPrecision(v, candlePricePrecision)
+    const price = (v: number) => {
+      if (props.formatters?.formatPrice) {
+        try { return props.formatters.formatPrice(v) } catch {}
+      }
+      return utils.formatPrecision(v, candlePricePrecision)
+    }
     const fmt = candleDateTimeFormat ??= buildDateTimeFormat(timezone().key)
+    const timeText = (() => {
+      if (props.formatters?.formatDate) {
+        try { return props.formatters.formatDate(k.timestamp, 'tooltip') } catch {}
+      }
+      return utils.formatDate(fmt, k.timestamp, period().timespan === 'second' ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
+    })()
+    const volRaw = utils.formatPrecision(k.volume ?? candleStyles?.tooltip?.defaultValue ?? 'n/a', candleVolumePrecision)
+    const volText = (() => {
+      if (props.formatters?.formatBigNumber) {
+        try { return props.formatters.formatBigNumber(volRaw) } catch {}
+      }
+      return utils.formatBigNumber(volRaw)
+    })()
     return [
       { title: '', value: { text: s?.shortName ?? s?.name ?? s?.ticker ?? '', color: titleColor } },
-      { title: { text: 'Time: ', color: labelColor }, value: { text: utils.formatDate(fmt, k.timestamp, period().timespan === 'second' ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm'), color: labelColor } },
+      { title: { text: 'Time: ', color: labelColor }, value: { text: timeText, color: labelColor } },
       ...([['O: ', k.open], ['H: ', k.high], ['L: ', k.low], ['C: ', k.close]] as const).map(([t, v]) => ({ title: { text: t, color: labelColor }, value: { text: price(v), color: valueColor } })),
-      { title: { text: 'V: ', color: labelColor }, value: { text: utils.formatBigNumber(utils.formatPrecision(k.volume ?? candleStyles?.tooltip?.defaultValue ?? 'n/a', candleVolumePrecision)), color: valueColor } }
+      { title: { text: 'V: ', color: labelColor }, value: { text: volText, color: valueColor } }
     ]
   }
 
@@ -780,7 +801,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const initialCandleType = resolveChartTypeForPeriod(props.period, (storedSettings.preSecondChartType as ChartType | undefined) ?? storedCandleType)
   const [candleType, setCandleType] = createSignal<ChartType>(initialCandleType)
   let rawData: KLineData[] = [], boxSize = 0, preSecondCandleType: Nullable<ChartType> = null
-  const [contextMenu, setContextMenu] = createSignal({ visible: false, x: 0, y: 0, price: '' })
+  const [contextMenu, setContextMenu] = createSignal<{ visible: boolean; x: number; y: number; price: string; customItems: import('./types').ChartContextMenuItem[] }>({ visible: false, x: 0, y: 0, price: '', customItems: [] })
   const [loadingVisible, setLoadingVisible] = createSignal(false)
   let followLive = true
 
@@ -1252,6 +1273,33 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     return widget.getConvertPictureUrl(options?.includeOverlay ?? true, options?.type ?? 'png', bg)
   }
 
+  const [watermarkOpt, setWatermarkOpt] = createSignal<import('./types').ChartWatermarkOptions | undefined>(props.watermark)
+  const resolvedWatermark = createMemo(() => {
+    const opt = watermarkOpt()
+    if (!opt) return null
+    if (typeof opt === 'string') return { text: opt, subtext: '', color: 'var(--klinecharts-pro-text-color)', fontSize: 42, opacity: 0.08 }
+    if (opt !== true && opt.text !== undefined && opt.subtext !== undefined) {
+      return {
+        text: opt.text,
+        subtext: opt.subtext,
+        color: opt.color ?? 'var(--klinecharts-pro-text-color)',
+        fontSize: opt.fontSize ?? 42,
+        opacity: opt.opacity ?? 0.08
+      }
+    }
+    const s = symbol(), p = period()
+    const defaultTitle = `${s.shortName ?? s.ticker} · ${p.text}`
+    const defaultSub = s.exchange ?? ''
+    if (opt === true) return { text: defaultTitle, subtext: defaultSub, color: 'var(--klinecharts-pro-text-color)', fontSize: 42, opacity: 0.08 }
+    return {
+      text: opt.text ?? defaultTitle,
+      subtext: opt.subtext ?? defaultSub,
+      color: opt.color ?? 'var(--klinecharts-pro-text-color)',
+      fontSize: opt.fontSize ?? 42,
+      opacity: opt.opacity ?? 0.08
+    }
+  })
+
   const [customHeaderButtons, setCustomHeaderButtons] = createSignal<import('./types').ChartHeaderButton[]>(props.headerButtons ?? [])
   const addHeaderButtonApi = (button: import('./types').ChartHeaderButton): (() => void) => {
     setCustomHeaderButtons(prev => [...prev.filter(b => b.id !== button.id), button])
@@ -1278,6 +1326,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     captureScreenshot: captureScreenshotApi,
     addHeaderButton: addHeaderButtonApi,
     removeHeaderButton: removeHeaderButtonApi,
+    setWatermark: next => setWatermarkOpt(next),
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
@@ -1291,7 +1340,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
 
   let menuOpenedAt = 0, longPressTimer = 0, longPressOrigin: Nullable<{ x: number, y: number }> = null
   const closeContextMenu = () => {
-    if (contextMenu().visible && Date.now() - menuOpenedAt > 300) setContextMenu({ visible: false, x: 0, y: 0, price: '' })
+    if (contextMenu().visible && Date.now() - menuOpenedAt > 300) setContextMenu({ visible: false, x: 0, y: 0, price: '', customItems: [] })
   }
   const cancelLongPress = () => { if (longPressTimer) { window.clearTimeout(longPressTimer); longPressTimer = 0 } longPressOrigin = null }
   const handlePointerDown = (e: PointerEvent) => {
@@ -1316,10 +1365,45 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const openContextMenu = (clientX: number, clientY: number) => {
     if (props.features?.contextMenu === false) return
     if (!widget || !widgetRef) return
-    const point = widget.convertFromPixel([{ y: clientY - widgetRef.getBoundingClientRect().top }], { paneId: CANDLE_PANE, absolute: true })
-    const value = firstOf(point)?.value
+    const rect = widgetRef.getBoundingClientRect()
+    const point = firstOf(widget.convertFromPixel([{ x: clientX - rect.left, y: clientY - rect.top }], { paneId: CANDLE_PANE, absolute: true }))
+    const value = point?.value
+    const formattedPrice = (() => {
+      if (typeof value !== 'number' || !isFinite(value)) return ''
+      if (props.formatters?.formatPrice) {
+        try { return props.formatters.formatPrice(value) } catch (err) { console.error('formatPrice callback failed', err) }
+      }
+      return utils.formatPrecision(value, candlePricePrecision)
+    })()
+    let customItems: import('./types').ChartContextMenuItem[] = []
+    if (props.onContextMenu) {
+      try {
+        const res = props.onContextMenu({
+          price: typeof value === 'number' && isFinite(value) ? value : undefined,
+          formattedPrice,
+          timestamp: typeof point?.timestamp === 'number' ? point.timestamp : undefined,
+          symbol: untrack(symbol),
+          period: untrack(period)
+        })
+        customItems = Array.isArray(res) ? res : []
+      } catch (err) {
+        console.error('onContextMenu callback failed', err)
+      }
+    }
     menuOpenedAt = Date.now()
-    setContextMenu({ visible: true, x: clientX, y: clientY, price: typeof value === 'number' && isFinite(value) ? utils.formatPrecision(value, candlePricePrecision) : '' })
+    const estH = 220 + customItems.length * 36
+    const clampedX = Math.max(8, Math.min(clientX, window.innerWidth - 220))
+    const clampedY = Math.max(8, Math.min(clientY, window.innerHeight - Math.min(estH, window.innerHeight - 16)))
+    setContextMenu({ visible: true, x: clampedX, y: clampedY, price: formattedPrice, customItems })
+    requestAnimationFrame(() => {
+      if (!contextMenuRef) return
+      const w = contextMenuRef.offsetWidth, h = contextMenuRef.offsetHeight
+      const nx = Math.max(8, Math.min(clientX, window.innerWidth - w - 8))
+      const ny = Math.max(8, Math.min(clientY, window.innerHeight - h - 8))
+      if (nx !== clampedX || ny !== clampedY) {
+        setContextMenu(cur => cur.visible ? { ...cur, x: nx, y: ny } : cur)
+      }
+    })
   }
   const handleWidgetContextMenu = (e: MouseEvent) => { e.preventDefault(); openContextMenu(e.clientX, e.clientY) }
 
@@ -1916,9 +2000,20 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     widget = init(widgetRef!, {
       customApi: {
         formatDate: (dtf: Intl.DateTimeFormat, ts, _fmt: string, type: FormatDateType) => {
+          if (props.formatters?.formatDate) {
+            try {
+              const kind = type === FormatDateType.XAxis ? 'xAxis' : type === FormatDateType.Crosshair ? 'crosshair' : 'tooltip'
+              return props.formatters.formatDate(ts, kind)
+            } catch {}
+          }
           const pair = DATE_FMTS[period().timespan]
           return utils.formatDate(dtf, ts, pair ? (type === FormatDateType.XAxis ? pair[0] : pair[1]) : 'YYYY-MM-DD HH:mm')
-        }
+        },
+        ...(props.formatters?.formatBigNumber ? {
+          formatBigNumber: (v: string | number) => {
+            try { return props.formatters!.formatBigNumber!(v) } catch { return utils.formatBigNumber(v) }
+          }
+        } : {})
       }
     })
     if (widget) {
@@ -2400,6 +2495,16 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             onGroup={assignObjectGroup} onBulk={bulkObjects} onReorder={reorderObjects} onCopy={copyObjects} onPaste={pasteObjects}
             onEdit={setDrawingEditor} onToggle={toggleDrawing} onDuplicate={duplicateDrawing} onRemove={removeDrawing} onClose={() => setDrawingManagerVisible(false)}/>
         </Show>
+        <Show when={resolvedWatermark()}>
+          <div
+            class={`klinecharts-pro-watermark${drawingBarVisible() ? ' has-drawing-bar' : ''}`}
+            aria-hidden="true"
+            style={{ color: resolvedWatermark()!.color, opacity: String(resolvedWatermark()!.opacity) }}
+          >
+            <span class="watermark-title" style={{ 'font-size': `${resolvedWatermark()!.fontSize}px` }}>{resolvedWatermark()!.text}</span>
+            <Show when={resolvedWatermark()!.subtext}><span class="watermark-sub">{resolvedWatermark()!.subtext}</span></Show>
+          </div>
+        </Show>
         <Show when={loadingVisible()}><Loading/></Show>
         <Show when={keyHint().length > 0}><div class="klinecharts-pro-key-hint">{keyHint()}</div></Show>
         <Show when={replayState().status !== 'idle'}>
@@ -2472,7 +2577,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         </div>
         <Show when={contextMenu().visible}>
           <div ref={contextMenuRef} class="klinecharts-pro-context-menu"
-            style={{ left: `${Math.min(contextMenu().x, window.innerWidth - 188)}px`, top: `${Math.min(contextMenu().y, window.innerHeight - 188)}px` }}
+            style={{ left: `${contextMenu().x}px`, top: `${contextMenu().y}px` }}
             onContextMenu={e => e.preventDefault()}>
             <span class="context-menu-item" onClick={resetChart}>{i18n('reset_chart', props.locale)}</span>
             <Show when={contextMenu().price !== ''}>
@@ -2491,6 +2596,22 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
               <span>{i18n('performance_mode', props.locale)}</span>
               <span class="context-menu-item-value">{performanceMode() ? '✓' : ''}</span>
             </span>
+            <For each={contextMenu().customItems}>{item => (
+              <>
+                <Show when={item.separatorBefore}><div class="context-menu-sep" role="separator" /></Show>
+                <span
+                  class={`context-menu-item${item.disabled ? ' is-disabled' : ''}`}
+                  onClick={() => {
+                    if (item.disabled) return
+                    setContextMenu({ visible: false, x: 0, y: 0, price: '', customItems: [] })
+                    try { item.onClick() } catch (err) { console.error('Context menu item onClick failed', err) }
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <Show when={item.value}><span class="context-menu-item-value">{item.value}</span></Show>
+                </span>
+              </>
+            )}</For>
           </div>
         </Show>
       </div>
