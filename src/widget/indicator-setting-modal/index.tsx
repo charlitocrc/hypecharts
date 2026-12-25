@@ -3,20 +3,21 @@ import type { Period } from '../../types'
 import { Modal } from '../../component'
 import i18n from '../../i18n'
 import { indicatorType, PlotStyle } from '../../persist'
-import { PRICE_SOURCES, type PriceSourceOption } from '../../indicator/timeframe'
+import { PRICE_SOURCES } from '../../indicator/timeframe'
+import { isStudySource, type StudySourceOption } from '../../indicator/studySource'
 import data, { IndicatorParamConfig } from './data'
 import {
   GUIDE_LEVEL_DEFAULTS, IndicatorParamError, PlotDraft, applyPlotStyles, createDefaultParamDrafts,
   createParamDrafts, diffPlotStyles, parseGuideLevels, stepParamDraft, validateParamDrafts
 } from './model'
 
-export interface IndicatorCalcInputs { source: PriceSourceOption; offset: number; timeframe: string }
+export interface IndicatorCalcInputs { source: string; offset: number; timeframe: string }
 export interface IndicatorSettingParams {
   indicatorName: string; paneId: string; calcParams: number[]; plots: PlotDraft[]
   plotStyles?: Record<string, PlotStyle>; source?: string; offset?: number; timeframe?: string
 }
 export interface IndicatorSettingModalProps {
-  locale: string; periods?: Period[]; params: IndicatorSettingParams
+  locale: string; periods?: Period[]; studySources?: StudySourceOption[]; params: IndicatorSettingParams
   onClose: () => void
   onConfirm: (calcParams: number[] | null, plots: Record<string, PlotStyle> | undefined, inputs: IndicatorCalcInputs) => void
   onSaveTemplate?: (name: string, template: { typeId: string; calcParams?: number[]; plots?: Record<string, PlotStyle>; source?: string; offset?: number; timeframe?: string }) => void
@@ -34,9 +35,13 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
   const [drafts, setDrafts] = createSignal(createParamDrafts(config(), props.params.calcParams))
   const validation = createMemo(() => validateParamDrafts(config(), drafts()))
   const [plots, setPlots] = createSignal(applyPlotStyles(props.params.plots, props.params.plotStyles))
-  const [source, setSource] = createSignal<PriceSourceOption>(
-    (PRICE_SOURCES as readonly string[]).includes(props.params.source ?? '') ? props.params.source as PriceSourceOption : 'close'
-  )
+  const initialSource = (): string => {
+    const raw = props.params.source ?? ''
+    if ((PRICE_SOURCES as readonly string[]).includes(raw)) return raw
+    if (isStudySource(raw) && (props.studySources ?? []).some(s => s.value === raw)) return raw
+    return 'close'
+  }
+  const [source, setSource] = createSignal<string>(initialSource())
   const [offset, setOffset] = createSignal(typeof props.params.offset === 'number' && props.params.offset !== 0 ? String(Math.round(props.params.offset)) : '')
   const [timeframe, setTimeframe] = createSignal(props.params.timeframe ?? '')
   const defaultGuides = () => GUIDE_LEVEL_DEFAULTS[type()]
@@ -163,8 +168,13 @@ const IndicatorSettingModal: Component<IndicatorSettingModalProps> = props => {
             <div class="parameter-row">
               <div class="parameter-copy"><label for="indicator-input-source">{t('indicator_source')}</label><div class="parameter-meta"><span>{t('indicator_param_default')}: {t('indicator_source_close')}</span></div></div>
               <div class="parameter-control select">
-                <select id="indicator-input-source" value={source()} onChange={e => setSource(e.currentTarget.value as PriceSourceOption)}>
+                <select id="indicator-input-source" value={source()} onChange={e => setSource(e.currentTarget.value)}>
                   <For each={[...PRICE_SOURCES]}>{o => <option value={o}>{t(`indicator_source_${o}`)}</option>}</For>
+                  <Show when={(props.studySources?.length ?? 0) > 0}>
+                    <optgroup label={t('indicator')}>
+                      <For each={props.studySources ?? []}>{s => <option value={s.value}>{s.label}</option>}</For>
+                    </optgroup>
+                  </Show>
                 </select>
               </div>
             </div>

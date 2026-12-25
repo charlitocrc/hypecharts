@@ -221,7 +221,8 @@ export const historicalVolatility = ind('HV', {
 export const williamsAlligator = ind('ALLIGATOR', {
   shortName: 'Williams Alligator', price: true, params: [13, 8, 8, 5, 5, 3], precision: 4,
   figures: [['jaw', 'Jaw: ', '#2962ff'], ['teeth', 'Teeth: ', '#ef5350'], ['lips', 'Lips: ', '#26a69a']],
-  calc: (data, { calcParams }) => {
+  calc: (data, indicator) => {
+    const { calcParams } = indicator
     const med = hl2(data)
     const lines: Array<['jaw' | 'teeth' | 'lips', Value[], number]> = [
       ['jaw', wilderAverage(med, positiveInt(calcParams[0], 13)), nonNegativeInt(calcParams[1], 8)],
@@ -229,10 +230,61 @@ export const williamsAlligator = ind('ALLIGATOR', {
       ['lips', wilderAverage(med, positiveInt(calcParams[4], 5)), nonNegativeInt(calcParams[5], 3)]
     ]
     const out: Array<{ jaw?: number; teeth?: number; lips?: number }> = data.map(() => ({}))
-    for (let i = 0; i < data.length; i++) {
-      for (const [k, s, sh] of lines) if (s[i] !== undefined && i + sh < out.length) out[i + sh][k] = s[i]
+    const future: Record<'jaw' | 'teeth' | 'lips', Value[]> = {
+      jaw: new Array(lines[0][2]).fill(undefined),
+      teeth: new Array(lines[1][2]).fill(undefined),
+      lips: new Array(lines[2][2]).fill(undefined)
     }
+    for (let i = 0; i < data.length; i++) {
+      for (const [k, s, sh] of lines) {
+        if (s[i] === undefined) continue
+        if (i + sh < out.length) out[i + sh][k] = s[i]
+        else {
+          const fIdx = i + sh - out.length
+          if (fIdx >= 0 && fIdx < sh) future[k][fIdx] = s[i]
+        }
+      }
+    }
+    ;(indicator as any).extendData = { ...((indicator as any).extendData ?? {}), future }
     return out
+  },
+  draw: ({ ctx, indicator, bounding, barSpace, xAxis, yAxis }) => {
+    const future = (indicator as any).extendData?.future as Record<'jaw' | 'teeth' | 'lips', Value[]> | undefined
+    const lastIdx = indicator.result.length - 1
+    if (!future || lastIdx < 0 || !(barSpace?.bar > 0)) return false
+    const step = barSpace.bar
+    const offset = typeof (indicator as any).offset === 'number' ? (indicator as any).offset : 0
+    const lastX = xAxis.convertToPixel(lastIdx) + offset * step
+    if (!Number.isFinite(lastX) || lastX >= bounding.width) return false
+    const lastRes = indicator.result[lastIdx] as Record<string, number | undefined>
+    const defaults: Array<['jaw' | 'teeth' | 'lips', string]> = [['jaw', '#2962ff'], ['teeth', '#ef5350'], ['lips', '#26a69a']]
+    for (const [key, defColor] of defaults) {
+      const plotStyle = (indicator.styles as any)?.plots?.[key]
+      if (plotStyle?.visible === false) continue
+      const arr = future[key]
+      if (!arr?.length) continue
+      ctx.save()
+      ctx.strokeStyle = plotStyle?.color || defColor
+      ctx.lineWidth = plotStyle?.size ?? 1
+      if (plotStyle?.style === 'dashed') ctx.setLineDash([4, 4])
+      ctx.beginPath()
+      let started = false
+      if (lastRes?.[key] !== undefined) {
+        ctx.moveTo(lastX, yAxis.convertToPixel(lastRes[key]!))
+        started = true
+      }
+      for (let k = 0; k < arr.length; k++) {
+        const val = arr[k]
+        const x = lastX + (k + 1) * step
+        if (x > bounding.width + step) break
+        if (val === undefined) { started = false; continue }
+        const y = yAxis.convertToPixel(val)
+        if (!started) { ctx.moveTo(x, y); started = true } else ctx.lineTo(x, y)
+      }
+      ctx.stroke()
+      ctx.restore()
+    }
+    return false
   }
 })
 

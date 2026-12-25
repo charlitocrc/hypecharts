@@ -1,5 +1,6 @@
 import { DATA_DRAWING_TOOLS } from './extension/derived'
 import { PRICE_SOURCES } from './indicator/timeframe'
+import { isStudySource } from './indicator/studySource'
 
 const PREFIX = 'klinecharts-pro:'
 export const SETTINGS_KEY = 'settings', VIEWPORT_KEY = 'viewport', DRAWING_PRESETS_KEY = 'drawing-presets'
@@ -188,7 +189,7 @@ const calcFields = (c: Partial<StoredIndicator>) => {
   if (Array.isArray(c.calcParams) && c.calcParams.every(p => typeof p === 'number' && Number.isFinite(p))) out.calcParams = [...c.calcParams]
   const plots = toPlotStyles(c.plots)
   if (plots) out.plots = plots
-  if (typeof c.source === 'string' && (PRICE_SOURCES as readonly string[]).includes(c.source) && c.source !== 'close') out.source = c.source
+  if (typeof c.source === 'string' && ((PRICE_SOURCES as readonly string[]).includes(c.source) || isStudySource(c.source)) && c.source !== 'close') out.source = c.source
   if (typeof c.offset === 'number' && Number.isFinite(c.offset) && Math.abs(c.offset) <= 1000 && c.offset !== 0) out.offset = Math.round(c.offset)
   if (strIn(c.timeframe, 8)) out.timeframe = c.timeframe
   return out

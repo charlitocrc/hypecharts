@@ -149,39 +149,116 @@ export const supertrend = ind<{ up?: number; down?: number }>('SUPERTREND', {
 export const ichimoku = ind<IchimokuResult>('ICHIMOKU', {
   shortName: 'Ichimoku', price: true, params: [9, 26, 52, 26], precision: 4,
   figures: [['conversion', 'Conversion: '], ['base', 'Base: '], ['spanA', 'Span A: '], ['spanB', 'Span B: '], ['lagging', 'Lagging: ']],
-  calc: (data, { calcParams }) => {
+  calc: (data, indicator) => {
+    const { calcParams } = indicator
     const h = highs(data), l = lows(data), disp = positiveInt(calcParams[3], 26)
     const conv = midpoint(h, l, positiveInt(calcParams[0], 9))
     const base = midpoint(h, l, positiveInt(calcParams[1], 26))
     const sb = midpoint(h, l, positiveInt(calcParams[2], 52))
     const out: IchimokuResult[] = data.map((_, i) => ({ conversion: conv[i], base: base[i] }))
+    const future: Array<{ spanA?: number; spanB?: number }> = Array.from({ length: disp }, () => ({}))
     for (let i = 0; i < data.length; i++) {
-      if (i + disp < data.length) {
-        if (conv[i] !== undefined && base[i] !== undefined) out[i + disp].spanA = (conv[i]! + base[i]!) / 2
-        out[i + disp].spanB = sb[i]
+      const saVal = conv[i] !== undefined && base[i] !== undefined ? (conv[i]! + base[i]!) / 2 : undefined
+      const target = i + disp
+      if (target < data.length) {
+        if (saVal !== undefined) out[target].spanA = saVal
+        out[target].spanB = sb[i]
+      } else {
+        const fIdx = target - data.length
+        if (fIdx >= 0 && fIdx < disp) {
+          if (saVal !== undefined) future[fIdx].spanA = saVal
+          future[fIdx].spanB = sb[i]
+        }
       }
       if (i - disp >= 0) out[i - disp].lagging = data[i].close
     }
+    ;(indicator as any).extendData = { ...((indicator as any).extendData ?? {}), future }
     return out
   },
-  draw: ({ ctx, indicator, visibleRange, xAxis, yAxis }) => {
+  draw: ({ ctx, indicator, defaultStyles, visibleRange, bounding, barSpace, xAxis, yAxis }) => {
     const cloud = (indicator.styles as any)?.plots?.cloud
-    if (cloud?.visible === false) return false
-    ctx.globalAlpha = typeof cloud?.opacity === 'number' ? Math.max(0, Math.min(1, cloud.opacity / 100)) : 0.14
+    const showCloud = cloud?.visible !== false
+    const cloudAlpha = typeof cloud?.opacity === 'number' ? Math.max(0, Math.min(1, cloud.opacity / 100)) : 0.14
     const upColor = cloud?.color || cloud?.upColor || '#26a69a'
     const downColor = cloud?.color || cloud?.downColor || '#ef5350'
-    for (let i = Math.max(1, visibleRange.from), to = Math.min(indicator.result.length, visibleRange.to); i < to; i++) {
-      const p = indicator.result[i - 1], c = indicator.result[i]
-      if (p.spanA === undefined || p.spanB === undefined || c.spanA === undefined || c.spanB === undefined) continue
-      const x0 = xAxis.convertToPixel(i - 1), x1 = xAxis.convertToPixel(i)
-      ctx.beginPath()
-      ctx.moveTo(x0, yAxis.convertToPixel(p.spanA))
-      ctx.lineTo(x1, yAxis.convertToPixel(c.spanA))
-      ctx.lineTo(x1, yAxis.convertToPixel(c.spanB))
-      ctx.lineTo(x0, yAxis.convertToPixel(p.spanB))
-      ctx.closePath()
-      ctx.fillStyle = c.spanA + p.spanA >= c.spanB + p.spanB ? upColor : downColor
-      ctx.fill()
+    if (showCloud) {
+      ctx.save()
+      ctx.globalAlpha = cloudAlpha
+      for (let i = Math.max(1, visibleRange.from), to = Math.min(indicator.result.length, visibleRange.to); i < to; i++) {
+        const p = indicator.result[i - 1], c = indicator.result[i]
+        if (p.spanA === undefined || p.spanB === undefined || c.spanA === undefined || c.spanB === undefined) continue
+        const x0 = xAxis.convertToPixel(i - 1), x1 = xAxis.convertToPixel(i)
+        ctx.beginPath()
+        ctx.moveTo(x0, yAxis.convertToPixel(p.spanA))
+        ctx.lineTo(x1, yAxis.convertToPixel(c.spanA))
+        ctx.lineTo(x1, yAxis.convertToPixel(c.spanB))
+        ctx.lineTo(x0, yAxis.convertToPixel(p.spanB))
+        ctx.closePath()
+        ctx.fillStyle = c.spanA + p.spanA >= c.spanB + p.spanB ? upColor : downColor
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+
+    // Forward-project Leading Span A/B & Cloud beyond the last loaded bar
+    const future = (indicator as any).extendData?.future as Array<{ spanA?: number; spanB?: number }> | undefined
+    const lastIdx = indicator.result.length - 1
+    if (future?.length && lastIdx >= 0 && barSpace?.bar > 0) {
+      const step = barSpace.bar
+      const offset = typeof (indicator as any).offset === 'number' ? (indicator as any).offset : 0
+      const lastX = xAxis.convertToPixel(lastIdx) + offset * step
+      if (Number.isFinite(lastX) && lastX < bounding.width) {
+        const lastRes = indicator.result[lastIdx]
+        const spanAStyle = (indicator.styles as any)?.plots?.spanA
+        const spanBStyle = (indicator.styles as any)?.plots?.spanB
+        const colorA = spanAStyle?.color || defaultStyles?.lines?.[2]?.color || '#26a69a'
+        const colorB = spanBStyle?.color || defaultStyles?.lines?.[3]?.color || '#ef5350'
+
+        const pts: Array<{ x: number; spanA?: number; spanB?: number }> = [{ x: lastX, spanA: lastRes.spanA, spanB: lastRes.spanB }]
+        for (let k = 0; k < future.length; k++) {
+          const x = lastX + (k + 1) * step
+          if (x > bounding.width + step) break
+          pts.push({ x, spanA: future[k].spanA, spanB: future[k].spanB })
+        }
+
+        if (showCloud && pts.length > 1) {
+          ctx.save()
+          ctx.globalAlpha = cloudAlpha
+          for (let i = 1; i < pts.length; i++) {
+            const p = pts[i - 1], c = pts[i]
+            if (p.spanA === undefined || p.spanB === undefined || c.spanA === undefined || c.spanB === undefined) continue
+            ctx.beginPath()
+            ctx.moveTo(p.x, yAxis.convertToPixel(p.spanA))
+            ctx.lineTo(c.x, yAxis.convertToPixel(c.spanA))
+            ctx.lineTo(c.x, yAxis.convertToPixel(c.spanB))
+            ctx.lineTo(p.x, yAxis.convertToPixel(p.spanB))
+            ctx.closePath()
+            ctx.fillStyle = c.spanA + p.spanA >= c.spanB + p.spanB ? upColor : downColor
+            ctx.fill()
+          }
+          ctx.restore()
+        }
+
+        const drawFutureLine = (key: 'spanA' | 'spanB', color: string, plotStyle: any) => {
+          if (plotStyle?.visible === false) return
+          ctx.save()
+          ctx.strokeStyle = color
+          ctx.lineWidth = plotStyle?.size ?? 1
+          if (plotStyle?.style === 'dashed') ctx.setLineDash([4, 4])
+          ctx.beginPath()
+          let started = false
+          for (const pt of pts) {
+            const val = pt[key]
+            if (val === undefined) { started = false; continue }
+            const y = yAxis.convertToPixel(val)
+            if (!started) { ctx.moveTo(pt.x, y); started = true } else ctx.lineTo(pt.x, y)
+          }
+          ctx.stroke()
+          ctx.restore()
+        }
+        drawFutureLine('spanA', colorA, spanAStyle)
+        drawFutureLine('spanB', colorB, spanBStyle)
+      }
     }
     return false
   }

@@ -51,6 +51,7 @@ import IntervalBuilderModal from './widget/interval-builder-modal'
 import { ProfileHistory, profileDetailPeriod, profileSource, type ProfileSource } from './profileData'
 import { UTC_DAY } from './volumeProfile'
 import { mapHtfBuckets } from './indicator/timeframe'
+import { buildStudySourceBars, collectDownstreamIds, isStudySource, listAvailableStudySources, parseStudySource, topologicalStudyOrder } from './indicator/studySource'
 import { HistoryPager, normalizeHistory, validHistoryCandle } from './historyPaging'
 import { fetchRecovery, mergeRecovered } from './dataRecovery'
 import { captureTimeViewport, restoreTimeViewport } from './timeViewport'
@@ -1095,11 +1096,82 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (widget && widget.getStyles().candle.type !== nativeType) widget.setStyles({ candle: { type: nativeType } })
   }
 
+  let hasStudySourceDeps = false
+
+  const refreshStudySources = async () => {
+    const chart = widget
+    if (!chart || disposed) return
+    const dataList = chart.getDataList()
+    if (!dataList.length) return
+    const entries: Array<{ id: string; paneId: string; ind: any; parsed: ReturnType<typeof parseStudySource>; dependsOn?: string }> = []
+    const byId = new Map<string, any>()
+    let anyStudy = false
+    eachIndicator((id, paneId) => {
+      const ind = chart.getIndicatorByPaneId(paneId, id) as any
+      if (!ind) return
+      byId.set(id, ind)
+      const parsed = isStudySource(ind.source) ? parseStudySource(ind.source) : null
+      if (parsed) anyStudy = true
+      entries.push({ id, paneId, ind, parsed, dependsOn: parsed?.indicatorId })
+    })
+    hasStudySourceDeps = anyStudy
+
+    const ordered = topologicalStudyOrder(entries)
+    let dirty = false
+    for (const item of ordered) {
+      if (disposed || chart !== widget) return
+      if (!item.parsed) {
+        if (item.ind._studySourceApplied && !item.ind.timeframe) {
+          item.ind.timeframeData = undefined
+          item.ind._studySourceApplied = false
+          await chart.calcInstance(item.id, item.paneId)
+          dirty = true
+        }
+        continue
+      }
+      const src = byId.get(item.parsed.indicatorId)
+      if (!src || item.parsed.indicatorId === item.id) {
+        item.ind.timeframeData = undefined
+        item.ind._studySourceApplied = false
+        item.ind.source = 'close'
+        await chart.calcInstance(item.id, item.paneId)
+        dirty = true
+        continue
+      }
+      if (!Array.isArray(src.result) || !src.result.length) continue
+      item.ind.timeframeData = buildStudySourceBars(dataList, src.result as Array<Record<string, unknown>>, item.parsed.plotKey)
+      item.ind._studySourceApplied = true
+      await chart.calcInstance(item.id, item.paneId)
+      dirty = true
+    }
+    if (dirty && !disposed && chart === widget) {
+      ;(chart as any).adjustPaneViewport?.(false, true, true, true)
+    }
+  }
+
+  const availableStudySourcesFor = (excludeId: string) => {
+    const chart = widget
+    if (!chart) return []
+    const items: Array<{ id: string; figures: Array<{ key: string; title?: string }> }> = []
+    const edges: Array<{ id: string; dependsOn?: string }> = []
+    eachIndicator((id, paneId) => {
+      const ind = chart.getIndicatorByPaneId(paneId, id) as any
+      if (!ind) return
+      const parsed = isStudySource(ind.source) ? parseStudySource(ind.source) : null
+      edges.push({ id, dependsOn: parsed?.indicatorId })
+      if (Array.isArray(ind.figures)) {
+        items.push({ id, figures: ind.figures.map((f: any) => ({ key: f.key, title: f.title })) })
+      }
+    })
+    return listAvailableStudySources(items, collectDownstreamIds(edges, excludeId))
+  }
+
   const presentData = () => {
     const type = untrack(candleType)
     if (type === 'renko') boxSize = renkoBoxSize(rawData)
     widget?.applyNewData(transformBars(type, rawData, boxSize), !isBrickType(type) && rawData.length > 0)
     syncSessionsOverlay()
+    void refreshStudySources()
   }
 
   const syncBricks = (next: KLineData[]) => {
@@ -1130,6 +1202,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     } else syncBricks(transformBars(type, rawData, boxSize))
     if (realtimeScrollPending) { realtimeScrollPending = false; if (followLive) widget.scrollToRealTime() }
     refreshDataDrawings(true, updatedTs)
+    if (hasStudySourceDeps) void refreshStudySources()
   }
 
   const scheduleRealtimeUpdate = () => {
@@ -1230,6 +1303,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       setSubIndicators({ ...untrack(subIndicators), [id]: paneId })
     }
     persistIndicators(activeIndicatorTicker, historyLabel('history_add_indicator', id))
+    if (isStudySource(options?.source) || hasStudySourceDeps) void refreshStudySources()
     return id
   }
 
@@ -1244,6 +1318,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       widget.removeIndicator(CANDLE_PANE, mainMatch)
       setMainIndicators(mains.filter(id => id !== mainMatch))
       persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', mainMatch))
+      if (hasStudySourceDeps) void refreshStudySources()
       return true
     }
     const subMatch = Object.keys(subs).find(id => id === needle || indicatorType(id) === needle.toUpperCase())
@@ -1253,6 +1328,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       delete next[subMatch]
       setSubIndicators(next)
       persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', subMatch))
+      if (hasStudySourceDeps) void refreshStudySources()
       return true
     }
     return false
@@ -1958,7 +2034,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         setHistoryPagingError(false); rawData = older.concat(rawData)
         if (untrack(candleType) === 'heikin_ashi' && older.length) chart.replaceData(heikinAshi(rawData), true)
         else chart.applyMoreData(older, older.length > 0)
-        refreshDataDrawings(); syncSessionsOverlay(); void refreshHtfIndicators(); void refreshCompares()
+        refreshDataDrawings(); syncSessionsOverlay(); void refreshHtfIndicators(); void refreshStudySources(); void refreshCompares()
         return older.length > 0
       },
       cause => {
@@ -2468,6 +2544,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       </Show>
       <Show when={indicatorSettingModalParams().visible}>
         <IndicatorSettingModal locale={props.locale} periods={props.periods} params={indicatorSettingModalParams()}
+          studySources={availableStudySourcesFor(indicatorSettingModalParams().indicatorName)}
           onClose={closeIndicatorSettings} onSaveTemplate={saveIndicatorTemplate}
           moveTargets={(() => {
             const cur = indicatorSettingModalParams(), targets: Array<{ id: string, label: string }> = []
@@ -2497,6 +2574,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
               ...(params ? { calcParams: params } : {})
             }, mp.paneId, historyLabel('history_indicator_settings', mp.indicatorName))
             void refreshHtfIndicators()
+            void refreshStudySources()
           }}/>
       </Show>
       <Show when={drawingEditor()} keyed>{drawing => <DrawingEditor

@@ -44,6 +44,7 @@ export type {
 export { TRADING_GROUP_ID, TradingOverlayController, formatOrderBadge, formatPositionBadge } from './trading'
 export { MARKS_GROUP_ID, SHAPES_GROUP_ID, MarksAndShapesController } from './marks'
 export { SESSION_GROUP_ID, computeSessionOverlay, isExtendedHoursBar, type ChartSessionsConfig, type ChartSessionWindow, type ComputedSessionOverlay } from './sessions'
+export { STUDY_SOURCE_PREFIX, isStudySource, formatStudySource, parseStudySource, buildStudySourceBars, listAvailableStudySources, type ParsedStudySource, type StudySourceOption } from './indicator/studySource'
 export type { ChartOrder, ChartPosition, OrderMoveEvent, OrderCancelEvent } from './trading'
 export type { ChartMark, ChartShapePoint, ChartShapeOptions } from './marks'
 export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent } from './events'
