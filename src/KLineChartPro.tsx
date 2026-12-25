@@ -1,7 +1,7 @@
 import { render } from 'solid-js/web'
 import { utils, Nullable, DeepPartial, Styles, Chart, ActionType } from 'klinecharts'
 import ChartProComponent, { type ChartProComponentApi } from './ChartProComponent'
-import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions } from './types'
+import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton } from './types'
 import type { ChartType } from './chartType'
 import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName } from './events'
 import { TradingOverlayController, type ChartOrder, type ChartPosition } from './trading'
@@ -75,7 +75,7 @@ export default class KLineChartPro implements ChartPro {
         ref={(c: ChartProComponentApi) => { this._chartApi = c }}
         styles={options.styles ?? {}} theme={initialTheme} locale={options.locale ?? 'en-US'}
         drawingBarVisible={options.features?.drawingBar === false ? false : (options.drawingBarVisible ?? true)}
-        features={options.features}
+        features={options.features} headerButtons={options.headerButtons}
         symbol={normalizeSymbol(options.symbol)} period={normalizePeriod(options.period)}
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
         timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
@@ -233,6 +233,12 @@ export default class KLineChartPro implements ChartPro {
   }
   captureScreenshot (options?: ScreenshotOptions): string | null {
     return this._disposing ? null : (this._chartApi?.captureScreenshot?.(options) ?? null)
+  }
+  addHeaderButton (button: ChartHeaderButton): () => void {
+    return this._disposing || !this._chartApi ? () => {} : this._chartApi.addHeaderButton(button)
+  }
+  removeHeaderButton (id: string): void {
+    if (!this._disposing) this._chartApi?.removeHeaderButton?.(id)
   }
   startReplay (timestamp?: number): boolean { return this._chartApi?.startReplay?.(timestamp) ?? false }
   stopReplay (): void { this._chartApi?.stopReplay?.() }

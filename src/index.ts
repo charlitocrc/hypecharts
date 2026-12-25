@@ -31,7 +31,7 @@ export type {
   Datafeed, BuiltinExchange, SymbolInfo, Period, DatafeedSubscribeCallback,
   ChartProOptions, ChartProOptions as HypeChartOptions,
   ChartPro, ChartPro as HypeChartInstance,
-  ChartSelection, ChartFeatures, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
+  ChartSelection, ChartFeatures, ChartHeaderButton, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
   DatafeedConfiguration, DatafeedExchange, DatafeedSymbolType, SymbolSearchFilters, SymbolSearchResult,
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
   ChartDiagnostic, ChartDiagnosticCode

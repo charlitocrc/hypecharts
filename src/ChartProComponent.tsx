@@ -72,10 +72,11 @@ import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'storage'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
+  headerButtons?: import('./types').ChartHeaderButton[]
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -1251,6 +1252,15 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     return widget.getConvertPictureUrl(options?.includeOverlay ?? true, options?.type ?? 'png', bg)
   }
 
+  const [customHeaderButtons, setCustomHeaderButtons] = createSignal<import('./types').ChartHeaderButton[]>(props.headerButtons ?? [])
+  const addHeaderButtonApi = (button: import('./types').ChartHeaderButton): (() => void) => {
+    setCustomHeaderButtons(prev => [...prev.filter(b => b.id !== button.id), button])
+    return () => removeHeaderButtonApi(button.id)
+  }
+  const removeHeaderButtonApi = (id: string): void => {
+    setCustomHeaderButtons(prev => prev.filter(b => b.id !== id))
+  }
+
   props.ref({
     setSelection, setTheme: (next: string | ThemeDefinition) => setTheme(next), getTheme: () => resolveTheme(theme()).name, setStyles, getStyles: () => widget!.getStyles(),
     setLocale, getLocale: () => locale(),
@@ -1266,6 +1276,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     getChartType: () => untrack(candleType),
     scrollToTimestamp: ts => goToTimestamp(ts),
     captureScreenshot: captureScreenshotApi,
+    addHeaderButton: addHeaderButtonApi,
+    removeHeaderButton: removeHeaderButtonApi,
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
@@ -2358,7 +2370,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       }</Show>
       <Show when={props.features?.header !== false}>
         <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
-          features={props.features}
+          features={props.features} headerButtons={customHeaderButtons()}
           onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
           onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
           onIndicatorClick={() => setIndicatorModalVisible(v => !v)}

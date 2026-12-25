@@ -100,6 +100,7 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         timezone: props.timezone,
         drawingBarVisible: props.drawingBarVisible,
         features: props.features,
+        headerButtons: props.headerButtons,
         storage: props.storage,
         periods: props.periods,
         quickPeriods: props.quickPeriods,

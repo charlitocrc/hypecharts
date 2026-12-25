@@ -77,9 +77,18 @@ export interface ChartFeatures {
   contextMenu?: boolean
 }
 
+export interface ChartHeaderButton {
+  id: string
+  text: string
+  title?: string
+  align?: 'left' | 'right'
+  active?: boolean
+  onClick: () => void
+}
+
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; features?: ChartFeatures; storage?: ChartStorageOption; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
+  drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed?: Datafeed; data?: KLineData[]; exchange?: BuiltinExchange
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -135,6 +144,8 @@ export interface ChartPro {
   getChartType (): ChartType
   scrollToTimestamp (timestamp: number): Promise<void>
   captureScreenshot (options?: ScreenshotOptions): string | null
+  addHeaderButton (button: ChartHeaderButton): () => void
+  removeHeaderButton (id: string): void
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

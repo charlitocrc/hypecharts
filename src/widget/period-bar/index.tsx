@@ -1,6 +1,6 @@
 import { Component, Show, For, createSignal, onMount, onCleanup } from 'solid-js'
 import { CandleType } from 'klinecharts'
-import { Period, type ChartFeatures } from '../../types'
+import { Period, type ChartFeatures, type ChartHeaderButton } from '../../types'
 import type { ChartType } from '../../chartType'
 import i18n from '../../i18n'
 import { toggleFullScreen, isFullScreen } from '../../shortcuts'
@@ -8,6 +8,7 @@ import { toggleFullScreen, isFullScreen } from '../../shortcuts'
 export interface PeriodBarProps {
   locale: string; period: Period; periods: Period[]; quickPeriods: string[]; candleType: ChartType
   features?: ChartFeatures
+  headerButtons?: ChartHeaderButton[]
   symbolLabel: string; onSymbolClick: () => void; compareEnabled: boolean; onCompareClick: () => void
   onPeriodChange: (period: Period) => void; onIntervalBuilderClick?: () => void
   onCandleTypeChange: (type: ChartType) => void; onIndicatorClick: () => void; onSettingClick: () => void
@@ -153,7 +154,17 @@ const PeriodBar: Component<PeriodBarProps> = props => {
           <svg viewBox="0 0 20 20"><path d="M6.51 1h6.98c.15 0 .28.11.31.26l.23 1.26c.11.61.63 1.05 1.23 1.05H17.5C18.88 3.57 20 4.72 20 6.14v10.29C20 17.85 18.88 19 17.5 19H2.5C1.12 19 0 17.85 0 16.43V6.14c0-1.42 1.12-2.57 2.5-2.57h2.24c.6 0 1.12-.44 1.23-1.05L6.2 1.26c.03-.15.16-.26.31-.26zm8.75 3.86c-1.2 0-2.23-.88-2.46-2.1l-.09-.47H7.29l-.09.47c-.22 1.22-1.25 2.1-2.46 2.1H2.5c-.69 0-1.25.58-1.25 1.29v10.29c0 .71.56 1.29 1.25 1.29h15c.69 0 1.25-.58 1.25-1.29V6.14c0-.71-.56-1.29-1.25-1.29h-2.24zM4.38 6.79H3.13c-.35 0-.63-.29-.63-.64s.28-.64.63-.64h1.25c.35 0 .63.29.63.64s-.28.64-.63.64zM10 6.14c-2.93 0-5.31 2.45-5.31 5.46S7.07 17.07 10 17.07s5.31-2.45 5.31-5.46S12.93 6.14 10 6.14zm0 1.29c2.24 0 4.06 1.87 4.06 4.18S12.24 15.79 10 15.79s-4.06-1.87-4.06-4.18S7.76 7.43 10 7.43zm0 2.25c-1.04 0-1.88.86-1.88 1.93s.84 1.93 1.88 1.93 1.88-.86 1.88-1.93-.84-1.93-1.88-1.93zm0 1.29c.34 0 .63.29.63.64s-.28.64-.63.64-.63-.29-.63-.64.28-.64.63-.64z" /></svg>
         </div>
       </Show>
+      <For each={(props.headerButtons ?? []).filter(b => b.align !== 'right')}>{btn => (
+        <div class={`item tools custom-header-btn ${btn.active ? 'selected' : ''}`} role="button" tabIndex={0} title={btn.title ?? btn.text} aria-label={btn.title ?? btn.text} onKeyDown={actKey} onClick={btn.onClick}>
+          <span>{btn.text}</span>
+        </div>
+      )}</For>
       <div class="klinecharts-pro-drawing-actions">
+        <For each={(props.headerButtons ?? []).filter(b => b.align === 'right')}>{btn => (
+          <button type="button" class={`custom-header-action ${btn.active ? 'active' : ''}`} title={btn.title ?? btn.text} aria-label={btn.title ?? btn.text} onClick={btn.onClick}>
+            {btn.text}
+          </button>
+        )}</For>
         <Show when={props.features?.undoRedo !== false}>
           <button type="button" aria-label={props.undoTitle} title={props.undoTitle} disabled={!props.canUndo} onClick={props.onUndo}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 3.5 3.5 7.5l4 4M3.5 7.5h8.5a4.5 4.5 0 0 1 0 9H8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
