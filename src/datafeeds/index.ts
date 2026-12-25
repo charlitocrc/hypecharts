@@ -17,4 +17,5 @@ export { LighterDatafeed, toLighterResolution, parseLighterMarkets, parseLighter
 export { createCompositeDatafeed, type CompositeDatafeed, type CompositeRoute } from './composite'
 export { createAggregatingDatafeed, type AggregatingDatafeed, type AggregatingDatafeedOptions } from './aggregate'
 export { createStaticDatafeed, createExchangeDatafeed, type StaticDatafeed, type StaticDatafeedOptions } from './static'
+export { fromTradingViewDatafeed, createUdfDatafeed, toTvResolution, fromTvResolution, type TradingViewDatafeed, type TvBar, type TvSymbolInfo, type TvDatafeedConfiguration, type TvSearchSymbolResult, type UdfDatafeedOptions } from './tradingview'
 export { SECOND_PERIOD, isSecondPeriod, secondBucket, TradeBarBuilder, barsFromTrades, type TradeTick } from './tradeBars'
