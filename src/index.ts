@@ -21,6 +21,7 @@ export { registerTheme, unregisterTheme, getTheme, getThemes, resolveTheme, subs
 export { ReplayController, REPLAY_SPEEDS, replayIntervalMs } from './replay'
 export { ChartSelectionError } from './selection'
 export { createWorkspaceStore, toChartWorkspace, toNamedWorkspace } from './workspace'
+export { defineHypeChartElement, type HypeChartElementInstance } from './webComponent'
 export * from './datafeeds'
 export type { BaseTheme, ThemeColors, ThemeDefinition, RegisteredTheme } from './theme'
 export type { ReplayState, ReplaySpeed, ReplayStatus } from './replay'

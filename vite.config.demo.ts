@@ -63,7 +63,9 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'demo/index.html'),
-        supercharts: resolve(__dirname, 'demo/supercharts.html')
+        supercharts: resolve(__dirname, 'demo/supercharts.html'),
+        embed: resolve(__dirname, 'demo/embed.html'),
+        widgetBuilder: resolve(__dirname, 'demo/widget-builder.html')
       }
     }
   }
