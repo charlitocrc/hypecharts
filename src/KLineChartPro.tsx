@@ -1,7 +1,7 @@
 import { render } from 'solid-js/web'
 import { utils, Nullable, DeepPartial, Styles, Chart, ActionType } from 'klinecharts'
 import ChartProComponent, { type ChartProComponentApi } from './ChartProComponent'
-import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions, PriceAxisPosition } from './types'
+import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions, PriceAxisPosition, QuickTradeOptions, QuickTradeQuote } from './types'
 import type { ChartSessionsConfig } from './sessions'
 import type { ChartType } from './chartType'
 import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName } from './events'
@@ -84,7 +84,7 @@ export default class KLineChartPro implements ChartPro {
         drawingBarVisible={options.features?.drawingBar === false ? false : (options.drawingBarVisible ?? true)}
         features={options.features} headerButtons={options.headerButtons}
         watermark={options.watermark} formatters={options.formatters} onContextMenu={options.onContextMenu}
-        sessions={options.sessions} allowSecondCandles={options.allowSecondCandles}
+        sessions={options.sessions} allowSecondCandles={options.allowSecondCandles} quickTrade={options.quickTrade}
         symbol={normalizeSymbol(options.symbol)} period={normalizePeriod(options.period)}
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
         timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
@@ -267,6 +267,12 @@ export default class KLineChartPro implements ChartPro {
   }
   getPriceAxisPosition (): PriceAxisPosition {
     return this._chartApi?.getPriceAxisPosition?.() ?? 'right'
+  }
+  setQuickTrade (options?: QuickTradeOptions | null): void {
+    if (!this._disposing) this._chartApi?.setQuickTrade?.(options)
+  }
+  updateQuickTradeQuote (quote: QuickTradeQuote): void {
+    if (!this._disposing) this._chartApi?.updateQuickTradeQuote?.(quote)
   }
   startReplay (timestamp?: number): boolean { return this._chartApi?.startReplay?.(timestamp) ?? false }
   stopReplay (): void { this._chartApi?.stopReplay?.() }

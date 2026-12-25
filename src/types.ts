@@ -127,6 +127,28 @@ export interface ChartCustomFormatters {
   formatPrice?: (price: number) => string
 }
 
+export interface QuickTradeOrderRequest {
+  side: 'buy' | 'sell'
+  price: number
+  quantity: number
+  symbol: SymbolInfo
+}
+
+export interface QuickTradeQuote {
+  bid?: number
+  ask?: number
+}
+
+export interface QuickTradeOptions {
+  /** Initial order quantity shown between Sell and Buy (default: 1) */
+  defaultQuantity?: number
+  /** Optional explicit bid/ask quote; falls back to the latest candle close */
+  bid?: number
+  ask?: number
+  /** Invoked when the user clicks Sell or Buy */
+  onOrder: (order: QuickTradeOrderRequest) => void
+}
+
 export type PriceAxisPosition = 'left' | 'right'
 
 /**
@@ -151,6 +173,7 @@ export interface ChartProOptions {
   drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption
   watermark?: ChartWatermarkOptions; formatters?: ChartCustomFormatters
   sessions?: ChartSessionsConfig; allowSecondCandles?: boolean; priceAxisPosition?: PriceAxisPosition
+  quickTrade?: QuickTradeOptions
   onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
   symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
@@ -223,6 +246,8 @@ export interface ChartPro {
   setSessions (sessions?: ChartSessionsConfig): void
   setPriceAxisPosition (position: PriceAxisPosition): void
   getPriceAxisPosition (): PriceAxisPosition
+  setQuickTrade (options?: QuickTradeOptions | null): void
+  updateQuickTradeQuote (quote: QuickTradeQuote): void
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

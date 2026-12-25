@@ -74,7 +74,7 @@ import { computeSessionOverlay, SESSION_GROUP_ID, type ChartSessionsConfig } fro
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'priceAxisPosition' | 'onContextMenu'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'priceAxisPosition' | 'quickTrade' | 'onContextMenu'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
@@ -83,6 +83,7 @@ export interface ChartProComponentProps extends Required<Omit<ChartProOptions, '
   formatters?: import('./types').ChartCustomFormatters
   sessions?: ChartSessionsConfig
   allowSecondCandles?: boolean
+  quickTrade?: import('./types').QuickTradeOptions
   onContextMenu?: (ctx: import('./types').ChartContextMenuContext) => import('./types').ChartContextMenuItem[] | undefined | void
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
@@ -1170,6 +1171,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     const type = untrack(candleType)
     if (type === 'renko') boxSize = renkoBoxSize(rawData)
     widget?.applyNewData(transformBars(type, rawData, boxSize), !isBrickType(type) && rawData.length > 0)
+    if (untrack(quickTradeOpt)) setLastMarketPrice(rawData[rawData.length - 1]?.close)
     syncSessionsOverlay()
     void refreshStudySources()
   }
@@ -1202,6 +1204,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     } else syncBricks(transformBars(type, rawData, boxSize))
     if (realtimeScrollPending) { realtimeScrollPending = false; if (followLive) widget.scrollToRealTime() }
     refreshDataDrawings(true, updatedTs)
+    if (untrack(quickTradeOpt) && last) setLastMarketPrice(last.close)
     if (hasStudySourceDeps) void refreshStudySources()
   }
 
@@ -1388,6 +1391,42 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     syncSessionsOverlay()
   })
 
+  const [quickTradeOpt, setQuickTradeOpt] = createSignal<import('./types').QuickTradeOptions | null>(props.quickTrade ?? null)
+  const [quickTradeQty, setQuickTradeQty] = createSignal(String(props.quickTrade?.defaultQuantity ?? 1))
+  const [quickTradeBid, setQuickTradeBid] = createSignal<number | undefined>(
+    typeof props.quickTrade?.bid === 'number' && Number.isFinite(props.quickTrade.bid) ? props.quickTrade.bid : undefined
+  )
+  const [quickTradeAsk, setQuickTradeAsk] = createSignal<number | undefined>(
+    typeof props.quickTrade?.ask === 'number' && Number.isFinite(props.quickTrade.ask) ? props.quickTrade.ask : undefined
+  )
+  const [lastMarketPrice, setLastMarketPrice] = createSignal<number | undefined>(undefined)
+  const [leftAxisWidth, setLeftAxisWidth] = createSignal(0)
+
+  let prevQuickTradeSymKey = symbolKey(props.symbol)
+  createEffect(() => {
+    const key = symbolKey(symbol())
+    if (key !== prevQuickTradeSymKey) {
+      prevQuickTradeSymKey = key
+      setQuickTradeBid(undefined)
+      setQuickTradeAsk(undefined)
+      setLastMarketPrice(undefined)
+    }
+  })
+
+  const submitQuickTrade = (side: 'buy' | 'sell') => {
+    const opt = untrack(quickTradeOpt)
+    if (!opt) return
+    const qty = Number(untrack(quickTradeQty))
+    const fallback = untrack(lastMarketPrice)
+    const price = side === 'sell' ? (untrack(quickTradeBid) ?? fallback) : (untrack(quickTradeAsk) ?? fallback)
+    if (!Number.isFinite(qty) || qty <= 0 || price === undefined || !Number.isFinite(price)) return
+    try {
+      opt.onOrder({ side, price, quantity: qty, symbol: untrack(symbol) })
+    } catch (err) {
+      console.error('quickTrade onOrder callback failed', err)
+    }
+  }
+
   const [watermarkOpt, setWatermarkOpt] = createSignal<import('./types').ChartWatermarkOptions | undefined>(props.watermark)
   const resolvedWatermark = createMemo(() => {
     const opt = watermarkOpt()
@@ -1449,6 +1488,29 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       requestAnimationFrame(syncChartActionsWidth)
     },
     getPriceAxisPosition: () => ((widget?.getStyles()?.yAxis?.position ?? 'right') === 'left' ? 'left' : 'right'),
+    setQuickTrade: next => {
+      setQuickTradeOpt(next ?? null)
+      if (next?.defaultQuantity !== undefined) setQuickTradeQty(String(next.defaultQuantity))
+      if (next) {
+        setQuickTradeBid(typeof next.bid === 'number' && Number.isFinite(next.bid) ? next.bid : undefined)
+        setQuickTradeAsk(typeof next.ask === 'number' && Number.isFinite(next.ask) ? next.ask : undefined)
+        setLastMarketPrice(rawData.length ? rawData[rawData.length - 1]?.close : undefined)
+      } else {
+        setQuickTradeBid(undefined)
+        setQuickTradeAsk(undefined)
+      }
+    },
+    updateQuickTradeQuote: q => {
+      if (!untrack(quickTradeOpt)) return
+      if ('bid' in q) {
+        const nextBid = typeof q.bid === 'number' && Number.isFinite(q.bid) ? q.bid : undefined
+        if (nextBid !== untrack(quickTradeBid)) setQuickTradeBid(nextBid)
+      }
+      if ('ask' in q) {
+        const nextAsk = typeof q.ask === 'number' && Number.isFinite(q.ask) ? q.ask : undefined
+        if (nextAsk !== untrack(quickTradeAsk)) setQuickTradeAsk(nextAsk)
+      }
+    },
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
@@ -1459,6 +1521,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (!chartActionsRef || width <= 0) return
     chartActionsRef.style.width = `${width}px`
     const isLeft = (widget?.getStyles()?.yAxis?.position ?? 'right') === 'left'
+    setLeftAxisWidth(isLeft ? width : 0)
     if (isLeft) {
       chartActionsRef.style.right = 'auto'
       chartActionsRef.style.left = `${drawingBarVisible() ? 52 : 0}px`
@@ -2639,6 +2702,48 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             <span class="watermark-title" style={{ 'font-size': `${resolvedWatermark()!.fontSize}px` }}>{resolvedWatermark()!.text}</span>
             <Show when={resolvedWatermark()!.subtext}><span class="watermark-sub">{resolvedWatermark()!.subtext}</span></Show>
           </div>
+        </Show>
+        <Show when={quickTradeOpt()}>
+          {(() => {
+            const bid = () => { const v = quickTradeBid() ?? lastMarketPrice(); return typeof v === 'number' && Number.isFinite(v) ? v : undefined }
+            const ask = () => { const v = quickTradeAsk() ?? lastMarketPrice(); return typeof v === 'number' && Number.isFinite(v) ? v : undefined }
+            const fmt = (v?: number) => {
+              if (v === undefined) return '—'
+              if (props.formatters?.formatPrice) {
+                try { return props.formatters.formatPrice(v) } catch {}
+              }
+              return utils.formatPrecision(v, candlePricePrecision)
+            }
+            const validQty = () => { const n = Number(quickTradeQty()); return Number.isFinite(n) && n > 0 }
+            return (
+              <div
+                class={`klinecharts-pro-quick-trade${drawingBarVisible() ? ' has-drawing-bar' : ''}`}
+                style={leftAxisWidth() > 0 ? { left: `${(drawingBarVisible() ? 52 : 0) + leftAxisWidth() + 10}px` } : undefined}
+                role="group"
+                aria-label="Quick trade"
+                onPointerDown={e => e.stopPropagation()}
+              >
+                <button type="button" class="qt-btn qt-sell" disabled={!validQty() || bid() === undefined} onClick={() => submitQuickTrade('sell')}>
+                  <span class="qt-price">{fmt(bid())}</span>
+                  <span class="qt-label">SELL</span>
+                </button>
+                <input
+                  type="number"
+                  class="qt-qty"
+                  min="0"
+                  step="any"
+                  aria-label="Order quantity"
+                  value={quickTradeQty()}
+                  onWheel={e => { e.currentTarget.blur(); e.stopPropagation() }}
+                  onInput={e => setQuickTradeQty(e.currentTarget.value)}
+                />
+                <button type="button" class="qt-btn qt-buy" disabled={!validQty() || ask() === undefined} onClick={() => submitQuickTrade('buy')}>
+                  <span class="qt-price">{fmt(ask())}</span>
+                  <span class="qt-label">BUY</span>
+                </button>
+              </div>
+            )
+          })()}
         </Show>
         <Show when={loadingVisible()}><Loading/></Show>
         <Show when={keyHint().length > 0}><div class="klinecharts-pro-key-hint">{keyHint()}</div></Show>

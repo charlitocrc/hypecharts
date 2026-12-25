@@ -56,7 +56,8 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     onThemeChange: props.onThemeChange,
     onDrawingsChange: props.onDrawingsChange,
     onContextMenu: props.onContextMenu,
-    formatters: props.formatters
+    formatters: props.formatters,
+    onQuickTradeOrder: props.quickTrade?.onOrder
   })
   callbacksRef.current = {
     onReady: props.onReady,
@@ -64,7 +65,8 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     onThemeChange: props.onThemeChange,
     onDrawingsChange: props.onDrawingsChange,
     onContextMenu: props.onContextMenu,
-    formatters: props.formatters
+    formatters: props.formatters,
+    onQuickTradeOrder: props.quickTrade?.onOrder
   }
 
   useImperativeHandle(ref, () => ({
@@ -80,6 +82,8 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
   const initialStyles = useRef<DeepPartial<Styles> | undefined>(props.styles)
   const initialSessionsKey = useRef(props.sessions ? JSON.stringify(props.sessions) : '')
   const initialPriceAxisPosition = useRef(props.priceAxisPosition)
+  const quickTradeEnabledRef = useRef(!!props.quickTrade)
+  const quickTradeDefaultQtyRef = useRef(props.quickTrade?.defaultQuantity)
 
   useEffect(() => {
     const el = containerRef.current
@@ -112,6 +116,12 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         sessions: props.sessions,
         allowSecondCandles: props.allowSecondCandles,
         priceAxisPosition: props.priceAxisPosition,
+        quickTrade: props.quickTrade ? {
+          defaultQuantity: props.quickTrade.defaultQuantity,
+          bid: props.quickTrade.bid,
+          ask: props.quickTrade.ask,
+          onOrder: ord => callbacksRef.current.onQuickTradeOrder?.(ord)
+        } : undefined,
         formatters: props.formatters ? {
           ...(props.formatters.formatDate ? { formatDate: (ts, type) => callbacksRef.current.formatters!.formatDate!(ts, type) } : {}),
           ...(props.formatters.formatBigNumber ? { formatBigNumber: v => callbacksRef.current.formatters!.formatBigNumber!(v) } : {}),
@@ -238,6 +248,25 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       chart.setPriceAxisPosition(props.priceAxisPosition)
     }
   }, [props.priceAxisPosition])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current) return
+    const enabled = !!props.quickTrade
+    const defQty = props.quickTrade?.defaultQuantity
+    if (enabled !== quickTradeEnabledRef.current || defQty !== quickTradeDefaultQtyRef.current) {
+      quickTradeEnabledRef.current = enabled
+      quickTradeDefaultQtyRef.current = defQty
+      chart.setQuickTrade(props.quickTrade ? {
+        defaultQuantity: props.quickTrade.defaultQuantity,
+        bid: props.quickTrade.bid,
+        ask: props.quickTrade.ask,
+        onOrder: ord => callbacksRef.current.onQuickTradeOrder?.(ord)
+      } : null)
+    } else if (props.quickTrade) {
+      chart.updateQuickTradeQuote({ bid: props.quickTrade.bid, ask: props.quickTrade.ask })
+    }
+  }, [props.quickTrade])
 
   return createElement('div', {
     ref: containerRef,
