@@ -1,7 +1,8 @@
 import { render } from 'solid-js/web'
 import { utils, Nullable, DeepPartial, Styles, Chart } from 'klinecharts'
 import ChartProComponent, { type ChartProComponentApi } from './ChartProComponent'
-import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions } from './types'
+import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions } from './types'
+import type { ChartType } from './chartType'
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
@@ -127,6 +128,27 @@ export default class KLineChartPro implements ChartPro {
     if (this._disposing || this._dispose === null) return () => {}
     this._drawingsListeners.add(listener)
     return () => { this._drawingsListeners.delete(listener) }
+  }
+  addIndicator (name: string, options?: AddIndicatorOptions): string | null {
+    return this._disposing ? null : (this._chartApi?.addIndicator?.(name, options) ?? null)
+  }
+  removeIndicator (idOrName: string): boolean {
+    return this._disposing ? false : (this._chartApi?.removeIndicator?.(idOrName) ?? false)
+  }
+  getIndicators (): ChartIndicatorInfo[] {
+    return this._disposing ? [] : (this._chartApi?.getIndicators?.() ?? [])
+  }
+  setChartType (type: ChartType): void {
+    if (!this._disposing) this._chartApi?.setChartType?.(type)
+  }
+  getChartType (): ChartType {
+    return this._chartApi?.getChartType?.() ?? ('candle_solid' as ChartType)
+  }
+  scrollToTimestamp (timestamp: number): Promise<void> {
+    return this._disposing || !this._chartApi ? Promise.resolve() : this._chartApi.scrollToTimestamp(timestamp)
+  }
+  captureScreenshot (options?: ScreenshotOptions): string | null {
+    return this._disposing ? null : (this._chartApi?.captureScreenshot?.(options) ?? null)
   }
   startReplay (timestamp?: number): boolean { return this._chartApi?.startReplay?.(timestamp) ?? false }
   stopReplay (): void { this._chartApi?.stopReplay?.() }

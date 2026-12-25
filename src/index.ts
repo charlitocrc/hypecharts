@@ -27,11 +27,12 @@ export type {
   Datafeed, BuiltinExchange, SymbolInfo, Period, DatafeedSubscribeCallback,
   ChartProOptions, ChartProOptions as HypeChartOptions,
   ChartPro, ChartPro as HypeChartInstance,
-  ChartSelection,
+  ChartSelection, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
   DatafeedConfiguration, DatafeedExchange, DatafeedSymbolType, SymbolSearchFilters, SymbolSearchResult,
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
   ChartDiagnostic, ChartDiagnosticCode
 } from './types'
+export type { ChartType } from './chartType'
 export type { KLineData, Chart, Styles, DeepPartial, Nullable, IndicatorTemplate, OverlayTemplate, Indicator, Overlay } from 'klinecharts'
 export type { ChartWorkspaceState, NamedWorkspace } from './workspace'
 export type { ConnectionEvent } from './dataRecovery'

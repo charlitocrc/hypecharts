@@ -1,5 +1,7 @@
 import type { KLineData, Styles, DeepPartial, Nullable, Chart } from 'klinecharts'
 import type { ThemeDefinition } from './theme'
+import type { ChartType } from './chartType'
+import type { PlotStyle } from './persist'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -64,6 +66,29 @@ export interface ChartProOptions {
   onDiagnostic?: (diagnostic: ChartDiagnostic) => void
 }
 
+export interface AddIndicatorOptions {
+  pane?: 'main' | 'sub'
+  calcParams?: number[]
+  source?: string
+  offset?: number
+  timeframe?: string
+  plots?: Record<string, PlotStyle>
+}
+
+export interface ChartIndicatorInfo {
+  id: string
+  name: string
+  pane: 'main' | 'sub'
+  paneId: string
+  calcParams: number[]
+}
+
+export interface ScreenshotOptions {
+  includeOverlay?: boolean
+  type?: 'png' | 'jpeg' | 'bmp'
+  backgroundColor?: string
+}
+
 export interface ChartPro {
   getWorkspace (): import('./workspace').ChartWorkspaceState
   applyWorkspace (state: import('./workspace').ChartWorkspaceState): Promise<void>
@@ -77,6 +102,13 @@ export interface ChartPro {
   getDrawings (): import('./persist').StoredDrawing[]
   setDrawings (drawings: import('./persist').StoredDrawing[]): void
   subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void
+  addIndicator (name: string, options?: AddIndicatorOptions): string | null
+  removeIndicator (idOrName: string): boolean
+  getIndicators (): ChartIndicatorInfo[]
+  setChartType (type: ChartType): void
+  getChartType (): ChartType
+  scrollToTimestamp (timestamp: number): Promise<void>
+  captureScreenshot (options?: ScreenshotOptions): string | null
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

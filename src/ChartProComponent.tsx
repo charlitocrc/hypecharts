@@ -64,7 +64,7 @@ import { translateTimezone } from './widget/timezone-modal/data'
 import { bucketEnd, parsePeriodText } from './aggregate'
 import type { AggregatingDatafeed } from './datafeeds/aggregate'
 import i18n from './i18n'
-import { SymbolInfo, Period, ChartProOptions, ChartPro, DatafeedConfiguration, DatafeedSubscribeCallback, SymbolResolveError, SymbolSearchResult, ChartSelection, ChartSelectionRequest, ChartSelectionOptions } from './types'
+import { SymbolInfo, Period, ChartProOptions, ChartPro, DatafeedConfiguration, DatafeedSubscribeCallback, SymbolResolveError, SymbolSearchResult, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions } from './types'
 import { applyThemeCssVars, resolveTheme, themeToCanvasStyles, type ThemeDefinition } from './theme'
 import { ReplayController, REPLAY_SPEEDS, replayIntervalMs, type ReplaySpeed, type ReplayState } from './replay'
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
@@ -1172,6 +1172,77 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     return true
   }
 
+  const addIndicatorApi = (name: string, options?: AddIndicatorOptions): string | null => {
+    if (!widget) return null
+    const type = name.trim().toUpperCase()
+    if (!type) return null
+    const placement = options?.pane ?? (canDragIndicatorToMain(type) ? 'main' : 'sub')
+    const id = nextIndicatorId(type, [...untrack(mainIndicators), ...Object.keys(untrack(subIndicators))])
+    const stored: StoredIndicator = {
+      name: type,
+      ...(options?.calcParams ? { calcParams: options.calcParams } : {}),
+      ...(options?.plots ? { plots: options.plots } : {}),
+      ...(options?.source ? { source: options.source } : {}),
+      ...(options?.offset !== undefined ? { offset: options.offset } : {}),
+      ...(options?.timeframe ? { timeframe: options.timeframe } : {})
+    }
+    if (placement === 'main') {
+      if (!createIndicator(widget, id, true, { id: CANDLE_PANE }, stored)) return null
+      setMainIndicators([...untrack(mainIndicators), id])
+    } else {
+      const paneId = createIndicator(widget, id, true, undefined, stored)
+      if (!paneId) return null
+      setSubIndicators({ ...untrack(subIndicators), [id]: paneId })
+    }
+    persistIndicators(activeIndicatorTicker, historyLabel('history_add_indicator', id))
+    return id
+  }
+
+  const removeIndicatorApi = (idOrName: string): boolean => {
+    if (!widget) return false
+    const needle = idOrName.trim()
+    if (!needle) return false
+    const mains = untrack(mainIndicators)
+    const subs = untrack(subIndicators)
+    const mainMatch = mains.find(id => id === needle || indicatorType(id) === needle.toUpperCase())
+    if (mainMatch) {
+      widget.removeIndicator(CANDLE_PANE, mainMatch)
+      setMainIndicators(mains.filter(id => id !== mainMatch))
+      persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', mainMatch))
+      return true
+    }
+    const subMatch = Object.keys(subs).find(id => id === needle || indicatorType(id) === needle.toUpperCase())
+    if (subMatch) {
+      widget.removeIndicator(subs[subMatch], subMatch)
+      const next = { ...subs }
+      delete next[subMatch]
+      setSubIndicators(next)
+      persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', subMatch))
+      return true
+    }
+    return false
+  }
+
+  const getIndicatorsApi = (): ChartIndicatorInfo[] => {
+    const out: ChartIndicatorInfo[] = []
+    for (const id of untrack(mainIndicators)) {
+      const ind = widget?.getIndicatorByPaneId(CANDLE_PANE, id) as Indicator | null | undefined
+      out.push({ id, name: indicatorType(id), pane: 'main', paneId: CANDLE_PANE, calcParams: ind && Array.isArray(ind.calcParams) ? [...ind.calcParams] : [] })
+    }
+    for (const [id, paneId] of Object.entries(untrack(subIndicators))) {
+      const ind = widget?.getIndicatorByPaneId(paneId, id) as Indicator | null | undefined
+      out.push({ id, name: indicatorType(id), pane: 'sub', paneId, calcParams: ind && Array.isArray(ind.calcParams) ? [...ind.calcParams] : [] })
+    }
+    return out
+  }
+
+  const captureScreenshotApi = (options?: ScreenshotOptions): string | null => {
+    if (!widget) return null
+    const resolved = resolveTheme(untrack(theme))
+    const bg = options?.backgroundColor ?? resolved.colors.background ?? (resolved.base === 'dark' ? '#151517' : '#ffffff')
+    return widget.getConvertPictureUrl(options?.includeOverlay ?? true, options?.type ?? 'png', bg)
+  }
+
   props.ref({
     setSelection, setTheme: (next: string | ThemeDefinition) => setTheme(next), getTheme: () => resolveTheme(theme()).name, setStyles, getStyles: () => widget!.getStyles(),
     setLocale, getLocale: () => locale(),
@@ -1180,6 +1251,13 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     setPeriod: p => changePeriod(typeof p === 'string' ? (parsePeriodText(p) ?? untrack(period)) : p), getPeriod: () => period(), getChart: () => widget,
     getDrawings: () => snapshotDrawings().map(({ id, ...drawing }) => drawing),
     setDrawings: drawings => { if (widget) replaceDrawings(drawings) },
+    addIndicator: addIndicatorApi,
+    removeIndicator: removeIndicatorApi,
+    getIndicators: getIndicatorsApi,
+    setChartType: type => changeCandleType(type),
+    getChartType: () => untrack(candleType),
+    scrollToTimestamp: ts => goToTimestamp(ts),
+    captureScreenshot: captureScreenshotApi,
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
