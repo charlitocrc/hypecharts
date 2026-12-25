@@ -1,13 +1,17 @@
 import type { ChartSelection, ChartSelectionErrorCode, ChartSelectionRequest } from './types'
+import { parsePeriodText } from './aggregate'
 
 export function isSelectionRequest (value: unknown): value is ChartSelectionRequest {
   if (!value || typeof value !== 'object') return false
   const { symbol, period } = value as ChartSelectionRequest
   if (symbol === undefined && period === undefined) return false
   if (symbol !== undefined && !(typeof symbol === 'string' ? symbol.trim().length > 0 : symbol && typeof symbol.ticker === 'string' && symbol.ticker.trim().length > 0)) return false
-  if (period !== undefined && (!period || !Number.isInteger(period.multiplier) || period.multiplier <= 0 ||
-    !['second', 'minute', 'hour', 'day', 'week', 'month', 'year'].includes(period.timespan) ||
-    typeof period.text !== 'string' || !period.text.trim())) return false
+  if (period !== undefined) {
+    if (typeof period === 'string') { if (!parsePeriodText(period)) return false }
+    else if (!period || !Number.isInteger(period.multiplier) || period.multiplier <= 0 ||
+      !['second', 'minute', 'hour', 'day', 'week', 'month', 'year'].includes(period.timespan) ||
+      typeof period.text !== 'string' || !period.text.trim()) return false
+  }
   return true
 }
 

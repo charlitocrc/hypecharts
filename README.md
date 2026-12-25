@@ -30,19 +30,20 @@ Once [published](https://www.npmjs.com/package/hypecharts) (`npm install hypecha
 built locally from `dist/` — the vendored patched KLineChart core ships inside the bundle:
 
 ```js
-import { KLineChartPro, HyperliquidDatafeed } from 'hypecharts'
+import { HypeChart, HyperliquidDatafeed } from 'hypecharts'
 import 'hypecharts/styles.css'
 
-const chart = new KLineChartPro({
+const chart = new HypeChart({
   container: 'chart',
-  locale: 'en-US',
-  timezone: 'Etc/UTC',
-  symbol: { ticker: 'BTC', exchange: 'HYPERLIQUID', market: 'perp', pricePrecision: 1 },
-  period: { multiplier: 15, timespan: 'minute', text: '15m' },
+  symbol: 'HYPERLIQUID:BTC',
+  period: '15m',
+  theme: 'dark', // 'dark' | 'black' | 'graphite' | 'matrix' | 'light' | custom ThemeDefinition
   datafeed: new HyperliquidDatafeed()
 })
 // chart.dispose() when the host unmounts
 ```
+
+*(Full `SymbolInfo` / `Period` objects and the `KLineChartPro` class name remain supported for backwards compatibility.)*
 
 Create the container before initializing the chart and give it a height:
 
@@ -69,6 +70,38 @@ ESM/CommonJS consumers, and verifies production browser bundles and the legacy U
 script with fixture data. Install the test browser with `npx playwright install chromium`
 or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an existing Chromium executable.
 These checks validate packaging and basic integration, not live exchange behavior.
+
+### Themes, Bar Replay & Custom Studies
+
+**Built-in & Custom Themes** — Ships 5 built-in themes (`dark`, `black`, `graphite`, `matrix`, `light`), a Settings modal theme picker for end users, and a developer registry API:
+
+```ts
+import { registerTheme } from 'hypecharts'
+
+registerTheme('cyberpunk', {
+  label: 'Cyberpunk',
+  base: 'dark',
+  colors: {
+    background: '#0b0014',
+    primary: '#ff2a85',
+    grid: '#1d0a2e',
+    up: '#00f5d4',
+    down: '#ff2a85',
+    crosshair: '#ff2a85'
+  }
+})
+chart.setTheme('cyberpunk')
+```
+
+**Bar Replay** — Available from the toolbar **Replay** button or programmatically:
+
+```ts
+chart.startReplay()                // cuts at 50% (or pass a bar timestamp in ms)
+console.log(chart.getReplayState())
+chart.stopReplay()                 // restores live stream + buffered ticks
+```
+
+**Custom Indicators & Drawings** — `registerIndicator` and `registerOverlay` are re-exported directly from `'hypecharts'`, and multi-chart groups support same-symbol drawing sync via `createChartSyncGroup({ drawings: true })`.
 
 ### TypeScript integration
 

@@ -10,19 +10,28 @@ import './index.less'
 overlays.forEach(registerOverlay)
 indicators.forEach(registerIndicator)
 
-export { KLineChartPro, createChartSyncGroup, createChartGrid, aggregateBars, parsePeriodText, periodText, setMaxPixelRatio, load as loadLocales }
+export {
+  KLineChartPro, KLineChartPro as HypeChart,
+  createChartSyncGroup, createChartGrid, aggregateBars, parsePeriodText, periodText, setMaxPixelRatio,
+  load as loadLocales, registerIndicator, registerOverlay
+}
 export { registerTheme, unregisterTheme, getTheme, getThemes, resolveTheme, subscribeThemes, themeToCssVars, themeToCanvasStyles } from './theme'
+export { ReplayController, REPLAY_SPEEDS, replayIntervalMs } from './replay'
 export { ChartSelectionError } from './selection'
 export { createWorkspaceStore, toChartWorkspace, toNamedWorkspace } from './workspace'
 export * from './datafeeds'
 export type { BaseTheme, ThemeColors, ThemeDefinition, RegisteredTheme } from './theme'
+export type { ReplayState, ReplaySpeed, ReplayStatus } from './replay'
 export type { ChartSyncGroup, ChartSyncGroupOptions, ChartGrid, ChartGridOptions, ChartGridSizes } from './multiChart'
 export type {
-  Datafeed, SymbolInfo, Period, DatafeedSubscribeCallback, ChartProOptions, ChartPro, ChartSelection,
+  Datafeed, SymbolInfo, Period, DatafeedSubscribeCallback,
+  ChartProOptions, ChartProOptions as HypeChartOptions,
+  ChartPro, ChartPro as HypeChartInstance,
+  ChartSelection,
   DatafeedConfiguration, DatafeedExchange, DatafeedSymbolType, SymbolSearchFilters, SymbolSearchResult,
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
   ChartDiagnostic, ChartDiagnosticCode
 } from './types'
-export type { KLineData, Chart, Styles, DeepPartial, Nullable } from 'klinecharts'
+export type { KLineData, Chart, Styles, DeepPartial, Nullable, IndicatorTemplate, OverlayTemplate, Indicator, Overlay } from 'klinecharts'
 export type { ChartWorkspaceState, NamedWorkspace } from './workspace'
 export type { ConnectionEvent } from './dataRecovery'

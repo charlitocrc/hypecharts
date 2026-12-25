@@ -5,6 +5,14 @@ import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSel
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
+import { parseSymbolName } from './symbolSelect'
+import { parsePeriodText } from './aggregate'
+
+const DEFAULT_PERIOD: Period = { multiplier: 15, timespan: 'minute', text: '15m' }
+const normalizeSymbol = (symbol: SymbolInfo | string): SymbolInfo =>
+  typeof symbol === 'string' ? parseSymbolName(symbol) : symbol
+const normalizePeriod = (period: Period | string): Period =>
+  typeof period === 'string' ? (parsePeriodText(period) ?? DEFAULT_PERIOD) : period
 
 const DEFAULT_PERIODS: Period[] = [
   { multiplier: 1, timespan: 'minute', text: '1m' }, { multiplier: 5, timespan: 'minute', text: '5m' },
@@ -39,14 +47,16 @@ export default class KLineChartPro implements ChartPro {
         : 'Chart container must be an existing element or its ID')
     }
     this._container.classList.add('klinecharts-pro')
-    applyThemeCssVars(this._container, resolveTheme(options.theme ?? 'light'))
+    const initialTheme = options.theme ?? 'dark'
+    applyThemeCssVars(this._container, resolveTheme(initialTheme))
     this._dispose = render(() => (
       <ChartProComponent
         ref={(c: ChartProComponentApi) => { this._chartApi = c }}
-        styles={options.styles ?? {}} theme={options.theme ?? 'light'} locale={options.locale ?? 'zh-CN'}
-        drawingBarVisible={options.drawingBarVisible ?? true} symbol={options.symbol} period={options.period}
+        styles={options.styles ?? {}} theme={initialTheme} locale={options.locale ?? 'en-US'}
+        drawingBarVisible={options.drawingBarVisible ?? true}
+        symbol={normalizeSymbol(options.symbol)} period={normalizePeriod(options.period)}
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
-        timezone={options.timezone ?? 'Asia/Shanghai'} mainIndicators={options.mainIndicators ?? ['MA']}
+        timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
         subIndicators={options.subIndicators ?? ['VOL']} onSymbolResolveError={options.onSymbolResolveError}
         reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={options.datafeed}
         onThemeChange={name => {
@@ -112,13 +122,22 @@ export default class KLineChartPro implements ChartPro {
     this._drawingsListeners.add(listener)
     return () => { this._drawingsListeners.delete(listener) }
   }
+  startReplay (timestamp?: number): boolean { return this._chartApi?.startReplay?.(timestamp) ?? false }
+  stopReplay (): void { this._chartApi?.stopReplay?.() }
+  getReplayState (): import('./replay').ReplayState {
+    return this._chartApi?.getReplayState?.() ?? { status: 'idle', cursor: 0, total: 0, speed: 2 }
+  }
   subscribeDispose (listener: () => void): () => void {
     if (this._disposing || this._dispose === null) return () => {}
     this._disposeListeners.add(listener)
     return () => { this._disposeListeners.delete(listener) }
   }
   setSelection (request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection> {
-    return !this._chartApi || this._disposing ? Promise.reject(new ChartSelectionError('disposed')) : this._chartApi.setSelection(request, options)
+    if (!this._chartApi || this._disposing) return Promise.reject(new ChartSelectionError('disposed'))
+    const normalized: ChartSelectionRequest = 'period' in request && typeof request.period === 'string'
+      ? { ...request, period: normalizePeriod(request.period) }
+      : request
+    return this._chartApi.setSelection(normalized, options)
   }
   dispose (): void {
     if (this._dispose === null || this._disposing) return
@@ -149,7 +168,7 @@ export default class KLineChartPro implements ChartPro {
   setSymbol (symbol: SymbolInfo | string): void { this._chartApi!.setSymbol(symbol) }
   getSymbol (): SymbolInfo { return this._chartApi!.getSymbol() }
   resolvedSymbol (): SymbolInfo { return this._chartApi!.resolvedSymbol() }
-  setPeriod (period: Period): void { this._chartApi!.setPeriod(period) }
+  setPeriod (period: Period | string): void { this._chartApi!.setPeriod(normalizePeriod(period)) }
   getPeriod (): Period { return this._chartApi!.getPeriod() }
   getChart (): Nullable<Chart> { return this._chartApi?.getChart() ?? null }
 }

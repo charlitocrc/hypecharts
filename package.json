@@ -1,7 +1,7 @@
 {
   "name": "hypecharts",
   "version": "0.1.0",
-  "description": "Open-source crypto charting built on KLineChart — 60 indicators, 59 drawing tools, live Hyperliquid/Binance datafeeds, no license fees.",
+  "description": "Open-source financial charting built on KLineChart — 188 indicators, 97 drawing tools, Theme API, Bar Replay, live Hyperliquid/Binance datafeeds, no license fees.",
   "type": "module",
   "main": "./dist/klinecharts-pro.cjs",
   "module": "./dist/klinecharts-pro.js",

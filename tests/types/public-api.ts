@@ -1,7 +1,9 @@
 // Compile this against both the source entry point and the installed package.
 import {
-  KLineChartPro, createChartSyncGroup, createChartGrid, createCompositeDatafeed, ChartSelectionError,
-  type ChartPro, type ChartProOptions, type ChartSelection, type SymbolInfo,
+  KLineChartPro, HypeChart, registerTheme, registerIndicator, registerOverlay,
+  createChartSyncGroup, createChartGrid, createCompositeDatafeed, ChartSelectionError,
+  type ChartPro, type ChartProOptions, type HypeChartInstance, type HypeChartOptions,
+  type ChartSelection, type SymbolInfo, type ThemeDefinition, type ReplayState,
   type Chart, type Styles, type DeepPartial, type Nullable, type Datafeed,
   type CompositeDatafeed, type ChartGrid, type ChartGridOptions, type ChartWorkspaceState,
   type ChartSelectionRequest, type ChartSelectionOptions, type ChartSelectionErrorCode,
@@ -41,6 +43,14 @@ const options: ChartProOptions = {
 }
 const instance = new KLineChartPro(options)
 const chart: ChartPro = instance
+const shorthandOptions: HypeChartOptions = { container: 'chart', symbol: 'HYPERLIQUID:BTC', period: '15m', theme: 'matrix', datafeed: feed }
+const aliasChart: HypeChartInstance = new HypeChart(shorthandOptions)
+aliasChart.setPeriod('1h')
+const customTheme: ThemeDefinition = { label: 'Custom', base: 'dark', colors: { primary: '#00ff66' } }
+registerTheme('custom-test', customTheme)
+aliasChart.setTheme(customTheme)
+const replay: ReplayState = aliasChart.getReplayState()
+void [registerIndicator, registerOverlay, replay]
 const styles: DeepPartial<Styles> = { grid: { show: false } }
 chart.setStyles(styles)
 const resolvedStyles: Styles = chart.getStyles()

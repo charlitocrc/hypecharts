@@ -34,7 +34,7 @@ export interface Datafeed {
 }
 
 export interface ChartSelection { symbol: SymbolInfo; period: Period; loading: boolean; dataReady: boolean; timeBased: boolean }
-export type ChartSelectionRequest = { symbol: SymbolInfo | string; period?: Period } | { symbol?: SymbolInfo | string; period: Period }
+export type ChartSelectionRequest = { symbol: SymbolInfo | string; period?: Period | string } | { symbol?: SymbolInfo | string; period: Period | string }
 export interface ChartSelectionOptions { signal?: AbortSignal }
 export type ChartSelectionErrorCode = 'invalid_request' | 'resolve_failed' | 'load_failed' | 'aborted' | 'superseded' | 'disposed'
 
@@ -53,7 +53,7 @@ export interface ChartDiagnostic {
 
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; symbol: SymbolInfo; period: Period; periods?: Period[]
+  drawingBarVisible?: boolean; symbol: SymbolInfo | string; period: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed: Datafeed; onSymbolResolveError?: (error: SymbolResolveError) => void
   onDiagnostic?: (diagnostic: ChartDiagnostic) => void
@@ -69,13 +69,16 @@ export interface ChartPro {
   setSelection (request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection>
   setTheme (theme: string | ThemeDefinition): void; getTheme (): string
   subscribeThemeChange (listener: (theme: string) => void): () => void
-  getDrawings? (): import('./persist').StoredDrawing[]
-  setDrawings? (drawings: import('./persist').StoredDrawing[]): void
-  subscribeDrawingsChange? (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void
+  getDrawings (): import('./persist').StoredDrawing[]
+  setDrawings (drawings: import('./persist').StoredDrawing[]): void
+  subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void
+  startReplay (timestamp?: number): boolean
+  stopReplay (): void
+  getReplayState (): import('./replay').ReplayState
   setStyles (styles: DeepPartial<Styles>): void; getStyles (): Styles
   setLocale (locale: string): void; getLocale (): string
   setTimezone (timezone: string): void; getTimezone (): string
   setSymbol (symbol: SymbolInfo | string): void; getSymbol (): SymbolInfo; resolvedSymbol (): SymbolInfo
-  setPeriod (period: Period): void; getPeriod (): Period
+  setPeriod (period: Period | string): void; getPeriod (): Period
   getChart (): Nullable<Chart>
 }
