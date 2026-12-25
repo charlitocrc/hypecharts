@@ -1,6 +1,7 @@
 import { registerIndicator, registerOverlay, setMaxPixelRatio } from 'klinecharts'
 import overlays from './extension'
 import tradingLine from './extension/tradingLine'
+import chartMark from './extension/chartMark'
 import indicators from './indicator'
 import KLineChartPro from './KLineChartPro'
 import { createChartGrid, createChartSyncGroup } from './multiChart'
@@ -10,6 +11,7 @@ import './index.less'
 
 overlays.forEach(registerOverlay)
 registerOverlay(tradingLine)
+registerOverlay(chartMark)
 indicators.forEach(registerIndicator)
 
 export {
@@ -37,7 +39,9 @@ export type {
   ChartDiagnostic, ChartDiagnosticCode
 } from './types'
 export { TRADING_GROUP_ID, TradingOverlayController, formatOrderBadge, formatPositionBadge } from './trading'
+export { MARKS_GROUP_ID, SHAPES_GROUP_ID, MarksAndShapesController } from './marks'
 export type { ChartOrder, ChartPosition, OrderMoveEvent, OrderCancelEvent } from './trading'
+export type { ChartMark, ChartShapePoint, ChartShapeOptions } from './marks'
 export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent } from './events'
 export type { ChartType } from './chartType'
 export type { KLineData, Chart, Styles, DeepPartial, Nullable, IndicatorTemplate, OverlayTemplate, Indicator, Overlay } from 'klinecharts'

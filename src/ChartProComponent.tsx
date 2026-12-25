@@ -70,7 +70,7 @@ import { ReplayController, REPLAY_SPEEDS, replayIntervalMs, type ReplaySpeed, ty
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
-export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading'>
+export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
 
 export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage'>> {
   symbol: SymbolInfo

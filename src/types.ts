@@ -4,6 +4,7 @@ import type { ChartType } from './chartType'
 import type { PlotStyle, ChartStorageOption } from './persist'
 import type { ChartEventListener, ChartEventName } from './events'
 import type { ChartOrder, ChartPosition } from './trading'
+import type { ChartMark, ChartShapeOptions } from './marks'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -137,6 +138,11 @@ export interface ChartPro {
   setPositions (positions: ChartPosition[]): void
   getPositions (): ChartPosition[]
   clearTrading (): void
+  setMarks (marks: ChartMark[]): void
+  getMarks (): ChartMark[]
+  clearMarks (): void
+  createShape (name: string, options: ChartShapeOptions): string | null
+  removeShape (id: string): void
   addIndicator (name: string, options?: AddIndicatorOptions): string | null
   removeIndicator (idOrName: string): boolean
   getIndicators (): ChartIndicatorInfo[]
