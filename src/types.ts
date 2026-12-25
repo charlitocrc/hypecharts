@@ -1,7 +1,7 @@
 import type { KLineData, Styles, DeepPartial, Nullable, Chart } from 'klinecharts'
 import type { ThemeDefinition } from './theme'
 import type { ChartType } from './chartType'
-import type { PlotStyle } from './persist'
+import type { PlotStyle, ChartStorageOption } from './persist'
 import type { ChartEventListener, ChartEventName } from './events'
 import type { ChartOrder, ChartPosition } from './trading'
 
@@ -79,7 +79,7 @@ export interface ChartFeatures {
 
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; features?: ChartFeatures; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
+  drawingBarVisible?: boolean; features?: ChartFeatures; storage?: ChartStorageOption; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed?: Datafeed; data?: KLineData[]; exchange?: BuiltinExchange
   onSymbolResolveError?: (error: SymbolResolveError) => void

@@ -35,11 +35,53 @@ export interface IndicatorLayoutChange { main: boolean; item: StoredIndicator }
 const strIn = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
 const hexOk = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
+export interface ChartStorageAdapter {
+  getItem (key: string): string | null
+  setItem (key: string, value: string): void
+  removeItem? (key: string): void
+}
+
+export type ChartStorageOption = 'localStorage' | 'memory' | false | ChartStorageAdapter
+
+export function createMemoryStorage (): ChartStorageAdapter {
+  const store = new Map<string, string>()
+  return {
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value) },
+    removeItem: key => { store.delete(key) }
+  }
+}
+
+const NOOP_STORAGE: ChartStorageAdapter = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {}
+}
+
+const DEFAULT_BROWSER_STORAGE: ChartStorageAdapter = {
+  getItem: key => { try { return window.localStorage.getItem(key) } catch { return null } },
+  setItem: (key, value) => { try { window.localStorage.setItem(key, value) } catch {} },
+  removeItem: key => { try { window.localStorage.removeItem(key) } catch {} }
+}
+
+let activeStorage: ChartStorageAdapter = DEFAULT_BROWSER_STORAGE
+
+export function setStorageAdapter (option: ChartStorageOption): void {
+  if (option === false) activeStorage = NOOP_STORAGE
+  else if (option === 'memory') activeStorage = createMemoryStorage()
+  else if (option === 'localStorage') activeStorage = DEFAULT_BROWSER_STORAGE
+  else activeStorage = option
+}
+
+export function getStorageAdapter (): ChartStorageAdapter {
+  return activeStorage
+}
+
 export function read<T> (key: string): T | null {
-  try { const raw = window.localStorage.getItem(PREFIX + key); return raw === null ? null : JSON.parse(raw) as T } catch { return null }
+  try { const raw = activeStorage.getItem(PREFIX + key); return raw === null ? null : JSON.parse(raw) as T } catch { return null }
 }
 export function write (key: string, value: unknown): void {
-  try { window.localStorage.setItem(PREFIX + key, JSON.stringify(value)) } catch {}
+  try { activeStorage.setItem(PREFIX + key, JSON.stringify(value)) } catch {}
 }
 export const symbolKey = (s?: { ticker?: string; exchange?: string; market?: string }): string =>
   [s?.exchange, s?.market, s?.ticker].filter(Boolean).join(':')
@@ -49,7 +91,7 @@ export function readMigrated<T> (key: string, legacyKey: string): T | null {
   const leg = read<T>(legacyKey)
   if (leg === null) return null
   write(key, leg)
-  try { window.localStorage.removeItem(PREFIX + legacyKey) } catch {}
+  try { activeStorage.removeItem?.(PREFIX + legacyKey) } catch {}
   return leg
 }
 export const drawingsKey = (ticker?: string): string => `drawings:${ticker ?? ''}`

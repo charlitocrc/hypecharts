@@ -72,7 +72,7 @@ import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'storage'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures

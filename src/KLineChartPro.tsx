@@ -11,6 +11,7 @@ import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
 import { parseSymbolName } from './symbolSelect'
 import { parsePeriodText } from './aggregate'
 import { createExchangeDatafeed, createStaticDatafeed } from './datafeeds/static'
+import { setStorageAdapter } from './persist'
 
 const DEFAULT_PERIOD: Period = { multiplier: 15, timespan: 'minute', text: '15m' }
 const normalizeSymbol = (symbol?: SymbolInfo | string): SymbolInfo =>
@@ -57,6 +58,9 @@ export default class KLineChartPro implements ChartPro {
       throw new Error(utils.isString(options.container)
         ? `Chart container '${options.container}' was not found. Create it before constructing the chart.`
         : 'Chart container must be an existing element or its ID')
+    }
+    if (options.storage !== undefined) {
+      setStorageAdapter(options.storage)
     }
     const resolvedDatafeed = options.datafeed
       ?? (options.data ? createStaticDatafeed(options.data) : options.exchange ? createExchangeDatafeed(options.exchange) : null)
