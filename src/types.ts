@@ -5,6 +5,7 @@ import type { PlotStyle, ChartStorageOption } from './persist'
 import type { ChartEventListener, ChartEventName } from './events'
 import type { ChartOrder, ChartPosition } from './trading'
 import type { ChartMark, ChartShapeOptions } from './marks'
+import type { ChartSessionsConfig } from './sessions'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -147,6 +148,7 @@ export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
   drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption
   watermark?: ChartWatermarkOptions; formatters?: ChartCustomFormatters
+  sessions?: ChartSessionsConfig; allowSecondCandles?: boolean
   onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
   symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
@@ -216,6 +218,7 @@ export interface ChartPro {
   addHeaderButton (button: ChartHeaderButton): () => void
   removeHeaderButton (id: string): void
   setWatermark (watermark?: ChartWatermarkOptions): void
+  setSessions (sessions?: ChartSessionsConfig): void
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

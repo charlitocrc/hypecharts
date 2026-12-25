@@ -18,4 +18,4 @@ export { createCompositeDatafeed, type CompositeDatafeed, type CompositeRoute } 
 export { createAggregatingDatafeed, type AggregatingDatafeed, type AggregatingDatafeedOptions } from './aggregate'
 export { createStaticDatafeed, createExchangeDatafeed, type StaticDatafeed, type StaticDatafeedOptions } from './static'
 export { fromTradingViewDatafeed, createUdfDatafeed, toTvResolution, fromTvResolution, type TradingViewDatafeed, type TvBar, type TvSymbolInfo, type TvDatafeedConfiguration, type TvSearchSymbolResult, type UdfDatafeedOptions } from './tradingview'
-export { SECOND_PERIOD, isSecondPeriod, secondBucket, TradeBarBuilder, barsFromTrades, type TradeTick } from './tradeBars'
+export { SECOND_PERIOD, isSecondPeriod, isTickPeriod, secondBucket, TradeBarBuilder, TickBarBuilder, barsFromTrades, barsFromTicks, type TradeTick } from './tradeBars'

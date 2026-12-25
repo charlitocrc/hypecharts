@@ -4,7 +4,7 @@ import type { Period } from './types'
 
 const DAY_MS = 86_400_000
 const FIRST_MONDAY_MS = 4 * DAY_MS
-const UNIT_CHAR: Record<Period['timespan'], string> = { second: 's', minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'M' }
+const UNIT_CHAR: Record<string, string> = { tick: 'T', second: 's', minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'M' }
 
 export const isCalendar = (p: Period): boolean => p.timespan === 'week' || p.timespan === 'month'
 
@@ -14,6 +14,7 @@ export function bucketStart (timestamp: number, period: Period): number {
     return Date.UTC(Math.floor(start / 12), start % 12)
   }
   const ms = periodDurationMs(period), anchor = period.timespan === 'week' ? FIRST_MONDAY_MS : 0
+  if (!Number.isFinite(ms) || ms <= 0) return timestamp
   return Math.floor((timestamp - anchor) / ms) * ms + anchor
 }
 
@@ -61,7 +62,7 @@ export function pickBasePeriod (period: Period, candidates: Period[]): Period | 
 export const periodText = (multiplier: number, timespan: Period['timespan']): string => `${multiplier}${UNIT_CHAR[timespan]}`
 
 export function parsePeriodText (text: string): Period | null {
-  const m = /^(\d+)([smhdwM])$/.exec(text), multiplier = m ? Number(m[1]) : 0
+  const m = /^(\d+)([TsmhdwM])$/.exec(text), multiplier = m ? Number(m[1]) : 0
   if (!m || !Number.isInteger(multiplier) || multiplier < 1) return null
   const timespan = (Object.keys(UNIT_CHAR) as Array<Period['timespan']>).find(u => UNIT_CHAR[u] === m[2])
   return timespan ? { multiplier, timespan, text } : null

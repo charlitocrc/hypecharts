@@ -9,6 +9,7 @@ export interface PeriodBarProps {
   locale: string; period: Period; periods: Period[]; quickPeriods: string[]; candleType: ChartType
   features?: ChartFeatures
   headerButtons?: ChartHeaderButton[]
+  allowSecondCandles?: boolean
   symbolLabel: string; onSymbolClick: () => void; compareEnabled: boolean; onCompareClick: () => void
   onPeriodChange: (period: Period) => void; onIntervalBuilderClick?: () => void
   onCandleTypeChange: (type: ChartType) => void; onIndicatorClick: () => void; onSettingClick: () => void
@@ -120,7 +121,7 @@ const PeriodBar: Component<PeriodBarProps> = props => {
           <span>{t('bar_replay')}</span>
         </div>
       </Show>
-      <Show when={props.features?.chartType !== false && props.period.timespan !== 'second'}>
+      <Show when={props.features?.chartType !== false && (props.allowSecondCandles || props.period.timespan !== 'second')}>
         <div class="candle-type-wrapper">
           <div class={`item tools candle-type ${candleTypeMenuOpen() ? 'active' : ''}`} role="button" tabIndex={0} aria-label={t('candle_type')} aria-haspopup="menu" aria-expanded={candleTypeMenuOpen()} title={t('candle_type')} onKeyDown={actKey}
             onClick={() => { setCandleTypeMenuOpen(o => !o); setMenuOpen(false) }}>

@@ -69,16 +69,19 @@ import { applyThemeCssVars, resolveTheme, themeToCanvasStyles, type ThemeDefinit
 import { ReplayController, REPLAY_SPEEDS, replayIntervalMs, type ReplaySpeed, type ReplayState } from './replay'
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
+import { computeSessionOverlay, SESSION_GROUP_ID, type ChartSessionsConfig } from './sessions'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'onContextMenu'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'onContextMenu'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
   headerButtons?: import('./types').ChartHeaderButton[]
   watermark?: import('./types').ChartWatermarkOptions
   formatters?: import('./types').ChartCustomFormatters
+  sessions?: ChartSessionsConfig
+  allowSecondCandles?: boolean
   onContextMenu?: (ctx: import('./types').ChartContextMenuContext) => import('./types').ChartContextMenuItem[] | undefined | void
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
@@ -186,7 +189,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       if (props.formatters?.formatDate) {
         try { return props.formatters.formatDate(k.timestamp, 'tooltip') } catch {}
       }
-      return utils.formatDate(fmt, k.timestamp, period().timespan === 'second' ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
+      return utils.formatDate(fmt, k.timestamp, (period().timespan === 'second' || period().timespan === 'tick') ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
     })()
     const volRaw = utils.formatPrecision(k.volume ?? candleStyles?.tooltip?.defaultValue ?? 'n/a', candleVolumePrecision)
     const volText = (() => {
@@ -798,7 +801,8 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const [storedStyles, setStoredStyles] = createSignal(storedSettings.styles ?? null)
 
   const storedCandleType = (storedSettings.chartType ?? storedSettings.styles?.['candle.type'] ?? props.styles?.candle?.type ?? CandleType.CandleSolid) as ChartType
-  const initialCandleType = resolveChartTypeForPeriod(props.period, (storedSettings.preSecondChartType as ChartType | undefined) ?? storedCandleType)
+  const isLineLocked = (p: Period): boolean => isLineLockedPeriod(p, !!props.allowSecondCandles)
+  const initialCandleType = resolveChartTypeForPeriod(props.period, (storedSettings.preSecondChartType as ChartType | undefined) ?? storedCandleType, !!props.allowSecondCandles)
   const [candleType, setCandleType] = createSignal<ChartType>(initialCandleType)
   let rawData: KLineData[] = [], boxSize = 0, preSecondCandleType: Nullable<ChartType> = null
   const [contextMenu, setContextMenu] = createSignal<{ visible: boolean; x: number; y: number; price: string; customItems: import('./types').ChartContextMenuItem[] }>({ visible: false, x: 0, y: 0, price: '', customItems: [] })
@@ -1095,6 +1099,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     const type = untrack(candleType)
     if (type === 'renko') boxSize = renkoBoxSize(rawData)
     widget?.applyNewData(transformBars(type, rawData, boxSize), !isBrickType(type) && rawData.length > 0)
+    syncSessionsOverlay()
   }
 
   const syncBricks = (next: KLineData[]) => {
@@ -1138,7 +1143,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   }
 
   const flowLoop = new FlowLoopController({
-    isActive: () => !!widget && !loadingVisible() && dataState() === 'ok' && isLineLockedPeriod(untrack(period)) && followLive && !document.hidden,
+    isActive: () => !!widget && !loadingVisible() && dataState() === 'ok' && isLineLocked(untrack(period)) && followLive && !document.hidden,
     onActiveChange: active => { widget?.setStyles({ flowLine: active }) },
     onFrame: () => {
       if (!widget) return
@@ -1175,11 +1180,11 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     else rawData.push(data)
     realtimeLastTimestamp = data.timestamp
     scheduleRealtimeUpdate()
-    if (isNewBar && !isSynthetic(untrack(candleType)) && !isLineLockedPeriod(untrack(period))) realtimeScrollPending = true
+    if (isNewBar && !isSynthetic(untrack(candleType)) && !isLineLocked(untrack(period))) realtimeScrollPending = true
   }
 
   const applyLastPriceLineForPeriod = (p: Period) => {
-    const show = !isLineLockedPeriod(p)
+    const show = !isLineLocked(p)
     if (widget && widget.getStyles().candle.priceMark.last.line.show !== show) widget.setStyles({ candle: { priceMark: { last: { line: { show } } } } })
   }
 
@@ -1273,6 +1278,40 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     return widget.getConvertPictureUrl(options?.includeOverlay ?? true, options?.type ?? 'png', bg)
   }
 
+  const [sessionsConfig, setSessionsConfig] = createSignal<ChartSessionsConfig | undefined>(props.sessions)
+  let sessionLayerCreated = false
+  const syncSessionsOverlay = () => {
+    if (!widget) return
+    const cfg = untrack(sessionsConfig)
+    const pMs = periodDurationMs(untrack(period))
+    const intraday = pMs <= 0 || pMs < 86_400_000
+    const computed = intraday ? computeSessionOverlay(widget.getDataList(), cfg) : null
+    if (!computed) {
+      if (sessionLayerCreated) {
+        widget.removeOverlay({ groupId: SESSION_GROUP_ID })
+        sessionLayerCreated = false
+      }
+      return
+    }
+    if (sessionLayerCreated) {
+      widget.overrideOverlay({ id: 'hc_session_layer', extendData: computed })
+      return
+    }
+    widget.createOverlay({
+      name: 'sessionLayer',
+      id: 'hc_session_layer',
+      groupId: SESSION_GROUP_ID,
+      lock: true,
+      points: [{ dataIndex: 0, value: 0 }],
+      extendData: computed
+    }, CANDLE_PANE)
+    sessionLayerCreated = true
+  }
+  createEffect(() => {
+    sessionsConfig()
+    syncSessionsOverlay()
+  })
+
   const [watermarkOpt, setWatermarkOpt] = createSignal<import('./types').ChartWatermarkOptions | undefined>(props.watermark)
   const resolvedWatermark = createMemo(() => {
     const opt = watermarkOpt()
@@ -1327,6 +1366,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     addHeaderButton: addHeaderButtonApi,
     removeHeaderButton: removeHeaderButtonApi,
     setWatermark: next => setWatermarkOpt(next),
+    setSessions: next => setSessionsConfig(next),
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
@@ -1857,9 +1897,9 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const changeCursorMode = (mode: CursorMode) => { cancelDrawing(); setActiveTool(''); setCursorMode(mode) }
 
   const changeCandleType = (rawType: ChartType, record = true) => {
-    const type = resolveChartTypeForPeriod(untrack(period), rawType), prev = candleType()
+    const type = resolveChartTypeForPeriod(untrack(period), rawType, !!props.allowSecondCandles), prev = candleType()
     setCandleType(type)
-    if (!isLineLockedPeriod(untrack(period))) setStoredStyles({ ...(storedStyles() ?? {}), 'candle.type': nativeCandleType(type) })
+    if (!isLineLockedPeriod(untrack(period), !!props.allowSecondCandles)) setStoredStyles({ ...(storedStyles() ?? {}), 'candle.type': nativeCandleType(type) })
     if (prev !== type && (isSynthetic(prev) || isSynthetic(type))) { presentData(); refreshDataDrawings() }
     if (record && prev !== type) recordHistory(historyLabel('history_chart_type'))
   }
@@ -1918,7 +1958,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         setHistoryPagingError(false); rawData = older.concat(rawData)
         if (untrack(candleType) === 'heikin_ashi' && older.length) chart.replaceData(heikinAshi(rawData), true)
         else chart.applyMoreData(older, older.length > 0)
-        refreshDataDrawings(); void refreshHtfIndicators(); void refreshCompares()
+        refreshDataDrawings(); syncSessionsOverlay(); void refreshHtfIndicators(); void refreshCompares()
         return older.length > 0
       },
       cause => {
@@ -1982,7 +2022,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   const updateBarCountdown = () => {
     if (!countdownDom || document.hidden) return
     const hide = () => { if (countdownDom!.style.display !== 'none') countdownDom!.style.display = 'none' }
-    if (!barCountdownVisible() || !widget || loadingVisible() || isBrickType(untrack(candleType)) || isLineLockedPeriod(untrack(period))) { hide(); return }
+    if (!barCountdownVisible() || !widget || loadingVisible() || isBrickType(untrack(candleType)) || isLineLocked(untrack(period)) || periodDurationMs(untrack(period)) <= 0) { hide(); return }
     const list = widget.getDataList(), last = list[list.length - 1]
     if (!last) { hide(); return }
     const barEnd = bucketEnd(last.timestamp, untrack(period)), rem = barEnd - Date.now()
@@ -2220,7 +2260,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   })
 
   createEffect((prevSecond?: boolean) => {
-    const isSecond = isLineLockedPeriod(period())
+    const isSecond = isLineLockedPeriod(period(), !!props.allowSecondCandles)
     if (isSecond && !prevSecond) { preSecondCandleType = untrack(candleType); changeCandleType(CandleType.Line, false) }
     else if (!isSecond && prevSecond) { const restore = preSecondCandleType; preSecondCandleType = null; if (restore !== null) changeCandleType(restore, false) }
     return isSecond
@@ -2360,7 +2400,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (!flat) return
     const style = {}
     Object.keys(flat).forEach(key => setByPath(style, key, flat[key]))
-    if (isLineLockedPeriod(untrack(period))) setByPath(style, 'candle.type', CandleType.Line)
+    if (isLineLockedPeriod(untrack(period), !!props.allowSecondCandles)) setByPath(style, 'candle.type', CandleType.Line)
     widget?.setStyles(style); reapplyChartModes()
   })
   createEffect(() => applyCursorMode(cursorMode()))
@@ -2369,7 +2409,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
   createEffect(() => {
     write(SETTINGS_KEY, {
       styles: storedStyles() ?? undefined, timezone: timezone().key, drawingBarVisible: drawingBarVisible(), cursorMode: cursorMode(),
-      chartType: isLineLockedPeriod(period()) ? (preSecondCandleType ?? storedCandleType) : candleType(),
+      chartType: isLineLocked(period()) ? (preSecondCandleType ?? storedCandleType) : candleType(),
       preSecondChartType: preSecondCandleType ?? undefined, barCountdown: barCountdownVisible(),
       performanceMode: performanceMode() || undefined,
       customIntervals: customPeriods().length > 0 ? customPeriods().map(p => p.text) : undefined
@@ -2465,7 +2505,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       }</Show>
       <Show when={props.features?.header !== false}>
         <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
-          features={props.features} headerButtons={customHeaderButtons()}
+          features={props.features} headerButtons={customHeaderButtons()} allowSecondCandles={props.allowSecondCandles}
           onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
           onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
           onIndicatorClick={() => setIndicatorModalVisible(v => !v)}

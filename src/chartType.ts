@@ -8,8 +8,10 @@ export const SYNTHETIC_CHART_TYPES: SyntheticChartType[] = ['heikin_ashi', 'renk
 
 export const isSynthetic = (type: ChartType): type is SyntheticChartType => (SYNTHETIC_CHART_TYPES as string[]).includes(type)
 export const isBrickType = (type: ChartType): boolean => type === 'renko' || type === 'line_break'
-export const isLineLockedPeriod = (period: Period): boolean => period.timespan === 'second'
-export const resolveChartTypeForPeriod = (period: Period, type: ChartType): ChartType => isLineLockedPeriod(period) ? CandleType.Line : type
+export const isLineLockedPeriod = (period: Period, allowSecondCandles = false): boolean =>
+  !allowSecondCandles && period.timespan === 'second'
+export const resolveChartTypeForPeriod = (period: Period, type: ChartType, allowSecondCandles = false): ChartType =>
+  isLineLockedPeriod(period, allowSecondCandles) ? CandleType.Line : type
 export const nativeCandleType = (type: ChartType): CandleType => isSynthetic(type) ? CandleType.CandleSolid : type
 
 const bar = (timestamp: number, open: number, close: number, volume: number): KLineData =>
