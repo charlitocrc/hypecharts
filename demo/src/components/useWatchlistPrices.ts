@@ -13,9 +13,15 @@ export interface TickerQuote {
  */
 export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]): Record<string, TickerQuote> {
   const [quotes, setQuotes] = useState<Record<string, TickerQuote>>({})
+  const polledVenuesKey = liveVenues
+    .filter(v => v === 'HYPERLIQUID' || v === 'BINANCE' || v === 'BINANCE_FUTURES')
+    .sort()
+    .join(',')
+  const hasHlSpot = items.some(i => i.exchange === 'HYPERLIQUID' && (i.ticker.includes('/') || i.ticker.startsWith('@')))
 
   useEffect(() => {
-    if (liveVenues.length === 0) return
+    if (!polledVenuesKey) return
+    const activeVenues = new Set(polledVenuesKey.split(','))
     let cancelled = false
 
     const poll = async () => {
@@ -23,7 +29,7 @@ export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]
       const next: Record<string, TickerQuote> = {}
       const tasks: Array<Promise<void>> = []
 
-      if (liveVenues.includes('HYPERLIQUID')) {
+      if (activeVenues.has('HYPERLIQUID')) {
         tasks.push(
           fetch('https://api.hyperliquid.xyz/info', {
             method: 'POST',
@@ -48,31 +54,33 @@ export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]
             })
             .catch(() => {})
         )
-        tasks.push(
-          fetch('https://api.hyperliquid.xyz/info', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' })
-          })
-            .then(r => (r.ok ? r.json() : null))
-            .then(data => {
-              if (!Array.isArray(data) || data.length < 2) return
-              const ctxs = (data[1] ?? []) as Array<{ coin?: string, markPx?: string, midPx?: string, prevDayPx?: string }>
-              for (const ctx of ctxs) {
-                const coin = ctx?.coin
-                const price = Number(ctx?.midPx ?? ctx?.markPx)
-                const prev = Number(ctx?.prevDayPx)
-                if (coin && Number.isFinite(price)) {
-                  const changePct = Number.isFinite(prev) && prev > 0 ? ((price - prev) / prev) * 100 : 0
-                  next[`HYPERLIQUID:${coin}`] = { price, changePct }
-                }
-              }
+        if (hasHlSpot) {
+          tasks.push(
+            fetch('https://api.hyperliquid.xyz/info', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' })
             })
-            .catch(() => {})
-        )
+              .then(r => (r.ok ? r.json() : null))
+              .then(data => {
+                if (!Array.isArray(data) || data.length < 2) return
+                const ctxs = (data[1] ?? []) as Array<{ coin?: string, markPx?: string, midPx?: string, prevDayPx?: string }>
+                for (const ctx of ctxs) {
+                  const coin = ctx?.coin
+                  const price = Number(ctx?.midPx ?? ctx?.markPx)
+                  const prev = Number(ctx?.prevDayPx)
+                  if (coin && Number.isFinite(price)) {
+                    const changePct = Number.isFinite(prev) && prev > 0 ? ((price - prev) / prev) * 100 : 0
+                    next[`HYPERLIQUID:${coin}`] = { price, changePct }
+                  }
+                }
+              })
+              .catch(() => {})
+          )
+        }
       }
 
-      if (liveVenues.includes('BINANCE')) {
+      if (activeVenues.has('BINANCE')) {
         const spotSymbols = [...new Set(items.filter(i => i.exchange === 'BINANCE').map(i => i.ticker))]
         if (spotSymbols.length > 0) {
           const query = encodeURIComponent(JSON.stringify(spotSymbols))
@@ -97,7 +105,7 @@ export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]
         }
       }
 
-      if (liveVenues.includes('BINANCE_FUTURES')) {
+      if (activeVenues.has('BINANCE_FUTURES')) {
         const futSet = new Set(items.filter(i => i.exchange === 'BINANCE_FUTURES').map(i => i.ticker))
         if (futSet.size > 0) {
           tasks.push(
@@ -134,7 +142,7 @@ export function useWatchlistPrices (items: WatchlistItem[], liveVenues: string[]
       cancelled = true
       clearInterval(timer)
     }
-  }, [items, liveVenues])
+  }, [items, polledVenuesKey, hasHlSpot])
 
   return quotes
 }

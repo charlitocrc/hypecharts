@@ -724,50 +724,6 @@ export function SuperchartsPage () {
               {watchlistIds.has(activeSymbolId) ? '★' : '☆'}
             </button>
           </div>
-
-          <span className="sc-sep" aria-hidden="true" />
-
-          {/* Exchange Switcher */}
-          <div className="sc-group" role="group" aria-label="Exchanges">
-            {VENUES.map(venue => {
-              const live = liveVenues.includes(venue.key)
-              const pending = !live && discovering
-              const fallback = !live && !discovering && liveVenues.length === 0 && venue.key === INITIAL_VENUE.key
-              const clickable = live || fallback
-              const isActive = venue.key === activeVenue.key
-              const cls = [
-                'sc-chip',
-                'exchange',
-                live ? 'live' : pending ? 'pending' : 'disabled',
-                isActive ? 'active' : ''
-              ].filter(Boolean).join(' ')
-              if (clickable) {
-                return (
-                  <button
-                    key={venue.key}
-                    type="button"
-                    aria-pressed={isActive}
-                    className={cls}
-                    title={isActive ? `${venue.label} (active)` : `Switch active pane to ${venue.label}`}
-                    onClick={() => { void selectVenue(venue) }}
-                  >
-                    <span className="sc-dot" aria-hidden="true" />
-                    {venue.label}
-                  </button>
-                )
-              }
-              return (
-                <span
-                  key={venue.key}
-                  className={cls}
-                  title={pending ? `Probing ${venue.label}…` : `${venue.label} unreachable`}
-                >
-                  <span className="sc-dot" aria-hidden="true" />
-                  {venue.label}
-                </span>
-              )
-            })}
-          </div>
         </div>
 
         <div className="sc-bar-right">

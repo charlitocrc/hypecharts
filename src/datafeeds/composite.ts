@@ -55,7 +55,11 @@ export function createCompositeDatafeed (routes: CompositeRoute[] = []): Composi
       return { exchanges: [...exchanges.values()], symbolTypes: types.size ? [...types.values()] : [{ key: 'crypto' }], ...(intervals ? { intervals } : {}) }
     },
     async searchSymbols (query: string, filters?: SymbolSearchFilters) {
-      const capable = list.filter(r => typeof r.feed.searchSymbols === 'function')
+      const targetEx = filters?.exchange?.toUpperCase()
+      const capable = list.filter(r =>
+        typeof r.feed.searchSymbols === 'function' &&
+        (!targetEx || r.exchanges.length === 0 || r.exchanges.some(e => e.toUpperCase() === targetEx))
+      )
       const settled = await Promise.allSettled(capable.map(async r => (await r.feed.searchSymbols!(query, filters)).filter(x => x.ticker && x.exchange)))
       const merged = new Map<string, SymbolSearchResult>()
       let fails = 0

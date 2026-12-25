@@ -9,7 +9,14 @@
 import type { KLineData } from 'klinecharts'
 import { bucketEnd, bucketStart } from '../../src/aggregate'
 import { BinanceDatafeed } from '../../src/datafeeds/binance'
+import { BybitDatafeed } from '../../src/datafeeds/bybit'
+import { CoinbaseDatafeed } from '../../src/datafeeds/coinbase'
+import { DydxDatafeed } from '../../src/datafeeds/dydx'
 import { HyperliquidDatafeed } from '../../src/datafeeds/hyperliquid'
+import { KrakenDatafeed } from '../../src/datafeeds/kraken'
+import { KucoinDatafeed } from '../../src/datafeeds/kucoin'
+import { LighterDatafeed } from '../../src/datafeeds/lighter'
+import { OkxDatafeed } from '../../src/datafeeds/okx'
 import { createAggregatingDatafeed } from '../../src/datafeeds/aggregate'
 import { createCompositeDatafeed } from '../../src/datafeeds/composite'
 import type { Datafeed } from '../../src/types'
@@ -34,9 +41,9 @@ export interface DemoFeed extends DemoFeedStatus {
   discoveryComplete: Promise<DemoFeedStatus>
 }
 
-async function probe (url: string, init: RequestInit = {}): Promise<boolean> {
+async function probe (url: string, init: RequestInit = {}, timeoutMs = 2000): Promise<boolean> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 5000)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(url, { ...init, signal: controller.signal })
     if (!response.ok) return false
@@ -66,6 +73,34 @@ const binanceProbe = () => probe(
 
 const binanceFuturesProbe = () => probe(
   `https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=15m&startTime=${Date.now() - 3600e3}&endTime=${Date.now()}&limit=1`
+)
+
+const bybitProbe = () => probe(
+  `https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=15&limit=1`
+)
+
+const okxProbe = () => probe(
+  `https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=15m&limit=1`
+)
+
+const coinbaseProbe = () => probe(
+  `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=900`
+)
+
+const krakenProbe = () => probe(
+  `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=15`
+)
+
+const kucoinProbe = () => probe(
+  `https://api.kucoin.com/api/v1/market/candles?symbol=BTC-USDT&type=15min&startAt=${Math.floor(Date.now() / 1000) - 3600}&endAt=${Math.floor(Date.now() / 1000)}`
+)
+
+const dydxProbe = () => probe(
+  `https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=15MIN&limit=1`
+)
+
+const lighterProbe = () => probe(
+  `https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails?market_id=0`
 )
 
 /**
@@ -125,12 +160,21 @@ export function aliasExchange (feed: Datafeed, fromKey: string, toKey: string, d
 export interface DemoFeedOptions {
   /** Include Binance USDT-M Perpetuals alongside Hyperliquid and Binance Spot. */
   includeBinanceFutures?: boolean
+  /** Include Tier 1 exchanges (Bybit, OKX, Coinbase, Kraken). */
+  includeTier1?: boolean
 }
 
 const VENUE_DISPLAY: Record<string, string> = {
   HYPERLIQUID: 'Hyperliquid',
   BINANCE: 'Binance Spot',
-  BINANCE_FUTURES: 'Binance Futures'
+  BINANCE_FUTURES: 'Binance Futures',
+  BYBIT: 'Bybit',
+  OKX: 'OKX',
+  COINBASE: 'Coinbase',
+  KRAKEN: 'Kraken',
+  KUCOIN: 'KuCoin',
+  DYDX: 'dYdX',
+  LIGHTER: 'Lighter'
 }
 
 export async function createDemoFeed (
@@ -138,53 +182,108 @@ export async function createDemoFeed (
   options: DemoFeedOptions = {}
 ): Promise<DemoFeed> {
   const includeFutures = options.includeBinanceFutures === true
+  const includeTier1 = options.includeTier1 === true
   const composite = createCompositeDatafeed()
   const available = new Set<string>()
-  const probes = new Map<string, Promise<boolean>>([
-    ['HYPERLIQUID', hlProbe().then(ok => {
+  const venueOrder = [
+    'HYPERLIQUID',
+    'BINANCE',
+    ...(includeFutures ? ['BINANCE_FUTURES'] : []),
+    ...(includeTier1 ? ['BYBIT', 'OKX', 'COINBASE', 'KRAKEN', 'KUCOIN', 'DYDX', 'LIGHTER'] : [])
+  ]
+  const probeRunners: Record<string, () => Promise<boolean>> = {
+    HYPERLIQUID: () => hlProbe().then(ok => {
       if (ok) { composite.addRoute({ feed: new HyperliquidDatafeed(), exchanges: ['HYPERLIQUID'] }); available.add('HYPERLIQUID') }
       return ok
-    })],
-    ['BINANCE', binanceProbe().then(ok => {
+    }),
+    BINANCE: () => binanceProbe().then(ok => {
       if (ok) { composite.addRoute({ feed: new BinanceDatafeed('spot'), exchanges: ['BINANCE'] }); available.add('BINANCE') }
       return ok
-    })]
-  ])
-  if (includeFutures) {
-    probes.set('BINANCE_FUTURES', binanceFuturesProbe().then(ok => {
+    }),
+    BINANCE_FUTURES: () => binanceFuturesProbe().then(ok => {
       if (ok) {
         const futures = aliasExchange(new BinanceDatafeed('usdm'), 'BINANCE', 'BINANCE_FUTURES', 'Binance Futures')
         composite.addRoute({ feed: futures, exchanges: ['BINANCE_FUTURES'] })
         available.add('BINANCE_FUTURES')
       }
       return ok
-    }))
+    }),
+    BYBIT: () => bybitProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new BybitDatafeed('linear'), exchanges: ['BYBIT'] }); available.add('BYBIT') }
+      return ok
+    }),
+    OKX: () => okxProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new OkxDatafeed('SPOT'), exchanges: ['OKX'] }); available.add('OKX') }
+      return ok
+    }),
+    COINBASE: () => coinbaseProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new CoinbaseDatafeed(), exchanges: ['COINBASE'] }); available.add('COINBASE') }
+      return ok
+    }),
+    KRAKEN: () => krakenProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new KrakenDatafeed(), exchanges: ['KRAKEN'] }); available.add('KRAKEN') }
+      return ok
+    }),
+    KUCOIN: () => kucoinProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new KucoinDatafeed(), exchanges: ['KUCOIN'] }); available.add('KUCOIN') }
+      return ok
+    }),
+    DYDX: () => dydxProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new DydxDatafeed(), exchanges: ['DYDX'] }); available.add('DYDX') }
+      return ok
+    }),
+    LIGHTER: () => lighterProbe().then(ok => {
+      if (ok) { composite.addRoute({ feed: new LighterDatafeed(), exchanges: ['LIGHTER'] }); available.add('LIGHTER') }
+      return ok
+    })
   }
-  const venueOrder = includeFutures ? ['HYPERLIQUID', 'BINANCE', 'BINANCE_FUTURES'] : ['HYPERLIQUID', 'BINANCE']
+  const probes = new Map<string, Promise<boolean>>()
+  const ensureProbe = (venue: string): Promise<boolean> => {
+    const existing = probes.get(venue)
+    if (existing) return existing
+    const runner = probeRunners[venue]
+    const p = runner ? runner() : Promise.resolve(false)
+    probes.set(venue, p)
+    return p
+  }
   const status = (): DemoFeedStatus => {
-    // Stable ordering independent of which probe completed first.
     const venues = venueOrder.filter(venue => available.has(venue))
     return { venues, label: venues.length
       ? `LIVE · ${venues.map(venue => includeFutures ? VENUE_DISPLAY[venue] : (venue === 'HYPERLIQUID' ? 'Hyperliquid' : 'Binance')).join(' + ')}`
       : 'SIMULATED · venues unreachable' }
   }
-  const discoveryComplete = Promise.all(probes.values()).then(status)
-  const required = [...new Set(requiredVenues.map(venue => venue.toUpperCase()))]
-  const ready = await Promise.all((required.length ? required : ['HYPERLIQUID']).map(venue => probes.get(venue) ?? Promise.resolve(false)))
-  // A failed required venue needs full discovery before choosing a fallback.
-  // A healthy selected venue never waits for an unrelated venue's timeout.
+
+  // Probe required venues immediately so the primary chart mounts with zero contention.
+  const required = [...new Set((requiredVenues.length ? requiredVenues : ['HYPERLIQUID']).map(v => v.toUpperCase()))]
+  const ready = await Promise.all(required.map(ensureProbe))
+
+  // Stagger secondary venue probes slightly after initial chart boot so they never compete with initial candle history.
+  const remainingVenues = venueOrder.filter(v => !probes.has(v))
+  const startRemaining = () => Promise.all(remainingVenues.map(ensureProbe))
+  const discoveryComplete = (ready.some(ok => !ok)
+    ? startRemaining()
+    : new Promise<boolean[]>(resolve => {
+        setTimeout(() => { void startRemaining().then(resolve) }, 350)
+      })
+  ).then(status)
+
   if (ready.some(ok => !ok)) await discoveryComplete
 
   if (available.size > 0) {
-    // Discovery/search still see every reachable venue. Config waits before the
-    // aggregation wrapper caches the intersection of the venues' intervals.
     const completeFeed: Datafeed = {
       ...composite,
-      config: async () => { await discoveryComplete; return composite.config() },
-      searchSymbols: async (query, filters) => { await discoveryComplete; return composite.searchSymbols(query, filters) },
+      // Never block chart mount on slow/geo-blocked secondary exchange probes.
+      config: async () => composite.config(),
+      searchSymbols: async (query, filters) => {
+        if (filters?.exchange) {
+          await ensureProbe(filters.exchange.toUpperCase())
+          return composite.searchSymbols(query, filters)
+        }
+        return composite.searchSymbols(query, filters)
+      },
       resolveSymbol: async name => {
         const venue = name.split(':')[0].toUpperCase()
-        await (probes.get(venue) ?? discoveryComplete)
+        await ensureProbe(venue)
         return composite.resolveSymbol(name)
       }
     }
@@ -208,9 +307,9 @@ export async function createDemoFeed (
   }
 }
 
-/** Composite feed with every built-in exchange enabled (Hyperliquid, Binance Spot, Binance Futures). */
+/** Composite feed with every built-in exchange enabled (Hyperliquid, Binance, Bybit, OKX, Coinbase, Kraken). */
 export const createSuperchartsFeed = (requiredVenues: string[] = ['HYPERLIQUID']): Promise<DemoFeed> =>
-  createDemoFeed(requiredVenues, { includeBinanceFutures: true })
+  createDemoFeed(requiredVenues, { includeBinanceFutures: true, includeTier1: true })
 
 /* ---------------- offline random-walk fallback ---------------- */
 

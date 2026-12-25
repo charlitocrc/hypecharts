@@ -2,7 +2,7 @@ import type { ChartGridSizes, ChartWorkspaceState } from '../../../src'
 import type { Period, SymbolInfo } from '../../../src/types'
 
 export interface Venue {
-  key: 'HYPERLIQUID' | 'BINANCE' | 'BINANCE_FUTURES'
+  key: 'HYPERLIQUID' | 'BINANCE' | 'BINANCE_FUTURES' | 'BYBIT' | 'OKX' | 'COINBASE' | 'KRAKEN' | 'KUCOIN' | 'DYDX' | 'LIGHTER'
   label: string
   shortLabel: string
   badge: string
@@ -38,6 +38,69 @@ export const VENUES: Venue[] = [
     markets: ['perp'],
     nameFor: base => `BINANCE_FUTURES:${base}USDT`,
     formatPair: base => `${base}USDT.P`
+  },
+  {
+    key: 'BYBIT',
+    label: 'Bybit Perp',
+    shortLabel: 'BYBIT',
+    badge: 'PERP',
+    markets: ['perp'],
+    nameFor: base => `BYBIT:${base}USDT`,
+    formatPair: base => `${base}USDT.P`
+  },
+  {
+    key: 'OKX',
+    label: 'OKX Spot',
+    shortLabel: 'OKX',
+    badge: 'SPOT',
+    markets: ['spot'],
+    nameFor: base => `OKX:${base}-USDT`,
+    formatPair: base => `${base}/USDT`
+  },
+  {
+    key: 'COINBASE',
+    label: 'Coinbase',
+    shortLabel: 'COINBASE',
+    badge: 'SPOT',
+    markets: ['spot'],
+    nameFor: base => `COINBASE:${base}-USD`,
+    formatPair: base => `${base}/USD`
+  },
+  {
+    key: 'KRAKEN',
+    label: 'Kraken',
+    shortLabel: 'KRAKEN',
+    badge: 'SPOT',
+    markets: ['spot'],
+    nameFor: base => `KRAKEN:${base}/USD`,
+    formatPair: base => `${base}/USD`
+  },
+  {
+    key: 'KUCOIN',
+    label: 'KuCoin',
+    shortLabel: 'KUCOIN',
+    badge: 'SPOT',
+    markets: ['spot'],
+    nameFor: base => `KUCOIN:${base}-USDT`,
+    formatPair: base => `${base}/USDT`
+  },
+  {
+    key: 'DYDX',
+    label: 'dYdX v4',
+    shortLabel: 'dYdX',
+    badge: 'PERP',
+    markets: ['perp'],
+    nameFor: base => `DYDX:${base}-USD`,
+    formatPair: base => `${base}-PERP`
+  },
+  {
+    key: 'LIGHTER',
+    label: 'Lighter',
+    shortLabel: 'LIGHTER',
+    badge: 'PERP',
+    markets: ['perp', 'spot'],
+    nameFor: base => `LIGHTER:${base}`,
+    formatPair: base => `${base}-PERP`
   }
 ]
 
