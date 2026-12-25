@@ -1,9 +1,78 @@
 @import (reference) '../../base.less';
 
 .@{prefix-cls}-button {
-  display: flex; flex-direction: row; align-items: center; justify-content: center; outline: none;
-  width: 90px; height: 36px; font-size: 14px; border-radius: 2px; border: solid 1px var(--klinecharts-pro-primary-color);
-  cursor: pointer; background-color: transparent; margin-left: 20px; box-sizing: border-box;
-  &.confirm { color: #fff; background-color: var(--klinecharts-pro-primary-color); }
-  &.cancel { color: var(--klinecharts-pro-primary-color); border: solid 1px var(--klinecharts-pro-primary-color); }
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  outline: none;
+  min-width: 84px;
+  height: 34px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background-color: transparent;
+  box-sizing: border-box;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, filter .15s ease, opacity .15s ease;
+
+  &.is-left {
+    margin-right: auto;
+  }
+
+  &.confirm {
+    color: var(--klinecharts-pro-primary-contrast, #ffffff);
+    background-color: var(--klinecharts-pro-primary-color);
+    border-color: var(--klinecharts-pro-primary-color);
+    &:hover:not(:disabled) { filter: brightness(1.08); }
+    &:active:not(:disabled) { filter: brightness(0.95); }
+  }
+
+  &.cancel {
+    color: var(--klinecharts-pro-text-color);
+    border-color: var(--klinecharts-pro-border-color);
+    background-color: transparent;
+    &:hover:not(:disabled) {
+      border-color: var(--klinecharts-pro-primary-color);
+      background-color: var(--klinecharts-pro-hover-background-color);
+    }
+  }
+
+  &.ghost {
+    min-width: 0;
+    padding: 0 10px;
+    color: var(--klinecharts-pro-text-second-color);
+    border-color: transparent;
+    background-color: transparent;
+    &:hover:not(:disabled) {
+      color: var(--klinecharts-pro-text-color);
+      background-color: var(--klinecharts-pro-hover-background-color);
+    }
+  }
+
+  &.danger {
+    color: #ef5350;
+    border-color: color-mix(in srgb, #ef5350 45%, var(--klinecharts-pro-border-color));
+    background-color: transparent;
+    &:hover:not(:disabled) {
+      border-color: #ef5350;
+      background-color: color-mix(in srgb, #ef5350 12%, transparent);
+    }
+  }
+
+  &:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--klinecharts-pro-primary-color);
+    outline-offset: 2px;
+  }
 }

@@ -11,8 +11,11 @@ const GoToDateModal: Component<GoToDateModalProps> = props => {
   const confirm = () => { if (value() === '' || !Number.isFinite(parsed())) return; props.onConfirm(parsed()); props.onClose() }
 
   return (
-    <Modal class="klinecharts-pro-go-to-date-modal" title={t('go_to_date')} width={380} closeOnBackdrop onClose={props.onClose}
-      buttons={[{ type: 'cancel', children: t('cancel'), onClick: props.onClose }, { type: 'confirm', children: t('confirm'), onClick: confirm }]}>
+    <Modal class="klinecharts-pro-go-to-date-modal" title={t('go_to_date')} width={400} closeOnBackdrop onClose={props.onClose}
+      buttons={[
+        { type: 'cancel', children: t('cancel'), onClick: props.onClose },
+        { type: 'confirm', children: t('confirm'), disabled: value() === '' || !Number.isFinite(parsed()), onClick: confirm }
+      ]}>
       <label class="go-to-date-field">
         <span>{t('go_to_date_field')}</span>
         <input type="datetime-local" step="1" value={value()} onKeyDown={e => { if (e.key === 'Enter') confirm() }} onInput={e => setValue(e.currentTarget.value)}/>

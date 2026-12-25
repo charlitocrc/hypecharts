@@ -17,8 +17,11 @@ const IntervalBuilderModal: Component<IntervalBuilderModalProps> = props => {
   const confirm = () => { if (!valid()) return; props.onConfirm({ multiplier: mult(), timespan: unit(), text: periodText(mult(), unit()) }); props.onClose() }
 
   return (
-    <Modal class="klinecharts-pro-interval-builder-modal" title={t('interval_builder_title')} width={380} closeOnBackdrop onClose={props.onClose}
-      buttons={[{ type: 'cancel', children: t('cancel'), onClick: props.onClose }, { type: 'confirm', children: t('interval_builder_apply'), onClick: confirm }]}>
+    <Modal class="klinecharts-pro-interval-builder-modal" title={t('interval_builder_title')} width={400} closeOnBackdrop onClose={props.onClose}
+      buttons={[
+        { type: 'cancel', children: t('cancel'), onClick: props.onClose },
+        { type: 'confirm', children: t('interval_builder_apply'), disabled: !valid(), onClick: confirm }
+      ]}>
       <div class="interval-builder-fields">
         <label class="interval-builder-field">
           <span>{t('interval_builder_value')}</span>

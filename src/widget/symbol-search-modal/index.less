@@ -1,5 +1,5 @@
 .klinecharts-pro-symbol-search-modal {
-  .symbol-search { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
+  .symbol-search { display: flex; flex-direction: column; gap: 10px; }
   .symbol-search-input {
     display: flex; align-items: center; gap: 8px; padding: 0 10px;
     border: 1px solid var(--klinecharts-pro-border-color, #e5e6eb); border-radius: 6px; background: transparent;
@@ -18,7 +18,7 @@
       padding: 3px 10px; font-size: 11px; color: var(--klinecharts-pro-text-second-color, #76808f); background: transparent;
       border: 1px solid var(--klinecharts-pro-border-color, #e5e6eb); border-radius: 999px; cursor: pointer;
       &:hover { color: var(--klinecharts-pro-primary-color, #2962ff); }
-      &.active { color: #fff; background: var(--klinecharts-pro-primary-color, #2962ff); border-color: var(--klinecharts-pro-primary-color, #2962ff); }
+      &.active { color: var(--klinecharts-pro-primary-contrast, #ffffff); background: var(--klinecharts-pro-primary-color, #2962ff); border-color: var(--klinecharts-pro-primary-color, #2962ff); }
     }
   }
   .symbol-search-subfilters button { padding: 2px 8px; font-size: 10.5px; }

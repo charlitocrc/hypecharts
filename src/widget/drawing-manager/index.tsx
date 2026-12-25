@@ -1,5 +1,5 @@
 import { Component, For, Index, Show, createSignal, onMount, onCleanup } from 'solid-js'
-import { Modal } from '../../component'
+import { Button, Modal } from '../../component'
 import { TEXT_TOOLS, labelAlignOf, labelBaselineOf, type LabelAlign, type LabelBaseline } from '../../extension/annotation'
 import { EXTENDABLE_TOOLS } from '../../extension/lines'
 import i18n from '../../i18n'
@@ -256,9 +256,6 @@ export const DrawingEditor: Component<{
             <label>{t('position_risk_percent')}<input type="number" min="0" max="100" step="any" value={riskPercent()} onInput={e => setRiskPercent(e.currentTarget.value)} /></label>
           </fieldset>
         </Show>
-        <Show when={sec.line || sec.fill || sec.text || sec.levels}>
-          <button type="button" class="reset-style" onClick={() => { setStyle({}); setLevels(defLevels()); setLevelStyles({}); setShowLabels(true); setShowBands(true) }}>{t('drawing_reset_style')}</button>
-        </Show>
         <Show when={TEXT_TOOLS.has(orig.name)}><label>{t('text')}<textarea rows={3} value={text()} onInput={e => setText(e.currentTarget.value)} /></label></Show>
         <Show when={orig.points.length <= 8} fallback={<p>{t('drawing_edit_on_chart')}</p>}>
           <fieldset><legend>{t('drawing_coordinates')}</legend>
@@ -281,9 +278,17 @@ export const DrawingEditor: Component<{
             <label class="check"><input type="checkbox" checked={extendRight()} onChange={e => setExtendRight(e.currentTarget.checked)} />{t('drawing_extend_right')}</label>
           </div>
         </Show>
-        <label class="check"><input type="checkbox" checked={locked()} onChange={e => setLocked(e.currentTarget.checked)} />{t('lock_drawing')}</label>
-        <label class="check"><input type="checkbox" checked={visible()} onChange={e => setVisible(e.currentTarget.checked)} />{t('show_drawing')}</label>
-        <div class="editor-actions"><button type="button" onClick={props.onClose}>{t('cancel')}</button><button type="submit" disabled={!valid()}>{t('apply')}</button></div>
+        <div class="timeframe-choices">
+          <label class="check"><input type="checkbox" checked={locked()} onChange={e => setLocked(e.currentTarget.checked)} />{t('lock_drawing')}</label>
+          <label class="check"><input type="checkbox" checked={visible()} onChange={e => setVisible(e.currentTarget.checked)} />{t('show_drawing')}</label>
+        </div>
+        <div class="editor-actions">
+          <Show when={sec.line || sec.fill || sec.text || sec.levels}>
+            <Button type="ghost" align="left" class="reset-style" onClick={() => { setStyle({}); setLevels(defLevels()); setLevelStyles({}); setShowLabels(true); setShowBands(true) }}>{t('drawing_reset_style')}</Button>
+          </Show>
+          <Button type="cancel" onClick={props.onClose}>{t('cancel')}</Button>
+          <Button type="confirm" htmlType="submit" disabled={!valid()}>{t('apply')}</Button>
+        </div>
       </form>
     </Modal>
   )

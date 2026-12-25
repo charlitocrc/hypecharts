@@ -1,5 +1,5 @@
-import { For, createSignal, onMount, onCleanup } from 'solid-js'
-import { Modal } from '../component'
+import { For, Show, createSignal, onMount, onCleanup } from 'solid-js'
+import { Button, Modal } from '../component'
 import i18n from '../i18n'
 import { createWorkspaceStore } from '../workspace'
 import type { ChartWorkspaceState, NamedWorkspace } from '../workspace'
@@ -30,29 +30,48 @@ export default function WorkspaceModal (props: {
     try { await action(); refresh() } catch (error) { setError(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   const pick = (id: string): void => { setSelected(id); setName(items().find(item => item.id === id)?.name ?? '') }
-  return <Modal class="klinecharts-pro-workspace-modal" width={460} title={t('workspaces')} onClose={() => { if (!busy()) props.onClose() }} closeOnBackdrop={!busy()}>
-    <div class="workspace-form" aria-busy={busy()}>
-      <label>{t('saved_workspaces')}<select aria-label={t('saved_workspaces')} disabled={busy()} value={selected()} onChange={event => pick(event.currentTarget.value)}>
-        <option value="" selected={!selected()}>{t('select_workspace')}</option>
-        <For each={items()}>{item => <option value={item.id} selected={selected() === item.id}>{item.name} ({item.charts.length})</option>}</For>
-      </select></label>
-      <label>{t('workspace_name')}<input aria-label={t('workspace_name')} value={name()} maxLength={80} disabled={busy()} onInput={event => setName(event.currentTarget.value)}/></label>
-      <div class="workspace-actions">
-        <button type="button" disabled={busy() || !name().trim()} onClick={() => { void run(() => { const item = store.save(name(), props.capture(), props.grid?.()); setSelected(item.id) }) }}>{t('save_new_workspace')}</button>
-        <button type="button" disabled={busy() || !selected() || !name().trim()} onClick={() => { void run(() => { store.save(name(), props.capture(), props.grid?.(), selected()) }) }}>{t('update_workspace')}</button>
-        <button type="button" disabled={busy() || !selected()} onClick={() => { void run(async () => {
-          const item = store.list().find(item => item.id === selected())
-          if (!item) throw new Error(t('select_workspace'))
-          await props.load(item)
-          props.onClose()
-        }) }}>{t('load_workspace')}</button>
-        <button type="button" disabled={busy() || !selected() || !name().trim()} onClick={() => { void run(() => { store.rename(selected(), name()) }) }}>{t('rename_workspace')}</button>
-        <button type="button" disabled={busy() || !selected()} onClick={() => { void run(() => { store.remove(selected()); pick('') }) }}>{t('delete_workspace')}</button>
-        <button type="button" disabled={busy()} onClick={props.onClose}>{t('close')}</button>
+  return (
+    <Modal
+      class="klinecharts-pro-workspace-modal"
+      width={460}
+      title={t('workspaces')}
+      onClose={() => { if (!busy()) props.onClose() }}
+      closeOnBackdrop={!busy()}
+      buttons={[{ type: 'cancel', children: t('close'), disabled: busy(), onClick: props.onClose }]}
+    >
+      <div class="workspace-form" aria-busy={busy()}>
+        <section class="workspace-section">
+          <label class="workspace-field">
+            <span>{t('saved_workspaces')}</span>
+            <select aria-label={t('saved_workspaces')} disabled={busy()} value={selected()} onChange={event => pick(event.currentTarget.value)}>
+              <option value="" selected={!selected()}>{t('select_workspace')}</option>
+              <For each={items()}>{item => <option value={item.id} selected={selected() === item.id}>{item.name} ({item.charts.length})</option>}</For>
+            </select>
+          </label>
+          <div class="workspace-actions">
+            <Button type="confirm" disabled={busy() || !selected()} onClick={() => { void run(async () => {
+              const item = store.list().find(item => item.id === selected())
+              if (!item) throw new Error(t('select_workspace'))
+              await props.load(item)
+              props.onClose()
+            }) }}>{t('load_workspace')}</Button>
+            <Button type="cancel" disabled={busy() || !selected() || !name().trim()} onClick={() => { void run(() => { store.save(name(), props.capture(), props.grid?.(), selected()) }) }}>{t('update_workspace')}</Button>
+            <Button type="cancel" disabled={busy() || !selected() || !name().trim()} onClick={() => { void run(() => { store.rename(selected(), name()) }) }}>{t('rename_workspace')}</Button>
+            <Button type="danger" disabled={busy() || !selected()} onClick={() => { void run(() => { store.remove(selected()); pick('') }) }}>{t('delete_workspace')}</Button>
+          </div>
+        </section>
+        <section class="workspace-section">
+          <label class="workspace-field">
+            <span>{t('workspace_name')}</span>
+            <input aria-label={t('workspace_name')} value={name()} maxLength={80} disabled={busy()} onInput={event => setName(event.currentTarget.value)}/>
+          </label>
+          <div class="workspace-actions">
+            <Button type="confirm" disabled={busy() || !name().trim()} onClick={() => { void run(() => { const item = store.save(name(), props.capture(), props.grid?.()); setSelected(item.id) }) }}>{t('save_new_workspace')}</Button>
+          </div>
+        </section>
+        <p class="workspace-note">{t('workspaces_local')}</p>
+        <Show when={error()}><p role="alert" class="workspace-error">{error()}</p></Show>
       </div>
-      <p>{t('workspaces_local')}</p>
-      <ShowError message={error()}/>
-    </div>
-  </Modal>
+    </Modal>
+  )
 }
-function ShowError (props: { message: string }) { return <p role="alert">{props.message}</p> }

@@ -11,9 +11,12 @@ const TimezoneModal: Component<TimezoneModalProps> = props => {
   const [inner, setInner] = createSignal(props.timezone)
   const options = createMemo(() => createTimezoneSelectOptions(props.locale))
   return (
-    <Modal title={i18n('timezone', props.locale)} width={320} onClose={props.onClose}
-      buttons={[{ children: i18n('confirm', props.locale), onClick: () => { props.onConfirm(inner()); props.onClose() } }]}>
-      <Select style={{ width: '100%', 'margin-top': '20px' }} value={inner().text} onSelected={tz => setInner(tz as SelectDataSourceItem)} dataSource={options()}/>
+    <Modal title={i18n('timezone', props.locale)} width={380} onClose={props.onClose}
+      buttons={[
+        { type: 'cancel', children: i18n('cancel', props.locale), onClick: props.onClose },
+        { type: 'confirm', children: i18n('confirm', props.locale), onClick: () => { props.onConfirm(inner()); props.onClose() } }
+      ]}>
+      <Select style={{ width: '100%' }} value={inner().text} onSelected={tz => setInner(tz as SelectDataSourceItem)} dataSource={options()}/>
     </Modal>
   )
 }

@@ -211,7 +211,29 @@ export function themeToCssVars (theme: RegisteredTheme): Record<string, string> 
     const value = theme.colors[token]
     if (value) vars[cssVar] = value
   }
+  if (theme.colors.primary) {
+    vars['--klinecharts-pro-primary-contrast'] = contrastColor(theme.colors.primary)
+  }
   return vars
+}
+
+function contrastColor (color: string): string {
+  const hex = color.trim().replace(/^#/, '')
+  let r = 0, g = 0, b = 0
+  if (hex.length === 3) {
+    r = parseInt(hex[0] + hex[0], 16)
+    g = parseInt(hex[1] + hex[1], 16)
+    b = parseInt(hex[2] + hex[2], 16)
+  } else if (hex.length === 6) {
+    r = parseInt(hex.slice(0, 2), 16)
+    g = parseInt(hex.slice(2, 4), 16)
+    b = parseInt(hex.slice(4, 6), 16)
+  } else {
+    return '#ffffff'
+  }
+  if ([r, g, b].some(Number.isNaN)) return '#ffffff'
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return lum > 0.58 ? '#111317' : '#ffffff'
 }
 
 export function applyThemeCssVars (el: HTMLElement | null | undefined, theme: RegisteredTheme): void {
@@ -222,6 +244,11 @@ export function applyThemeCssVars (el: HTMLElement | null | undefined, theme: Re
   for (const [, cssVar] of CSS_VAR_MAP) {
     if (vars[cssVar]) el.style.setProperty(cssVar, vars[cssVar])
     else el.style.removeProperty(cssVar)
+  }
+  if (vars['--klinecharts-pro-primary-contrast']) {
+    el.style.setProperty('--klinecharts-pro-primary-contrast', vars['--klinecharts-pro-primary-contrast'])
+  } else {
+    el.style.removeProperty('--klinecharts-pro-primary-contrast')
   }
 }
 

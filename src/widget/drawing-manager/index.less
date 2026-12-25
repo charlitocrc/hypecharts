@@ -1,8 +1,8 @@
 @import (reference) '../../base.less';
 
 .@{prefix-cls}-drawing-manager, .@{prefix-cls}-drawing-editor, .@{prefix-cls}-drawing-actions {
-  button, input, textarea { font: inherit; color: var(--klinecharts-pro-text-color); background: var(--klinecharts-pro-popover-background-color); border: 1px solid var(--klinecharts-pro-border-color); border-radius: 4px; padding: 6px 8px; box-sizing: border-box; }
-  button { cursor: pointer; &:hover { background: var(--klinecharts-pro-hover-background-color); } &:disabled { opacity: .4; cursor: default; } }
+  button:not(.@{prefix-cls}-button), input, textarea { font: inherit; color: var(--klinecharts-pro-text-color); background: var(--klinecharts-pro-popover-background-color); border: 1px solid var(--klinecharts-pro-border-color); border-radius: 6px; padding: 6px 8px; box-sizing: border-box; }
+  button:not(.@{prefix-cls}-button) { cursor: pointer; &:hover { background: var(--klinecharts-pro-hover-background-color); } &:disabled { opacity: .4; cursor: default; } }
   button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--klinecharts-pro-primary-color); outline-offset: 2px; }
 }
 .@{prefix-cls}-drawing-actions { display: flex; gap: 4px; margin-left: auto; padding: 4px 6px; flex-shrink: 0; button { padding: 4px 7px; font-size: 12px; } }
@@ -21,19 +21,22 @@
   .layer-caption { color: var(--klinecharts-pro-text-second-color); font-size: 11px; }
 }
 .@{prefix-cls}-drawing-editor {
-  form { display: grid; gap: 16px; padding: 16px 0; }
-  label { display: grid; gap: 6px; font-size: 12px; min-width: 0; }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 12px; min-width: 0; color: var(--klinecharts-pro-text-second-color); }
   input, textarea { width: 100%; min-width: 0; }
   input[type=color] { height: 34px; }
   input[type=range] { padding: 0; border: 0; background: transparent; }
   input[aria-invalid=true] { border-color: #ef5350; }
-  select { font: inherit; height: 34px; padding: 0 6px; min-width: 0; color: var(--klinecharts-pro-text-color); background: var(--klinecharts-pro-popover-background-color); border: 1px solid var(--klinecharts-pro-border-color); border-radius: 4px; }
+  select { font: inherit; height: 34px; padding: 0 8px; min-width: 0; color: var(--klinecharts-pro-text-color); background: var(--klinecharts-pro-popover-background-color); border: 1px solid var(--klinecharts-pro-border-color); border-radius: 6px; }
   .style-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-  .reset-style { justify-self: start; }
-  fieldset { margin: 0; padding: 10px; border: 1px solid var(--klinecharts-pro-border-color); min-width: 0; }
+  fieldset {
+    margin: 0; padding: 12px 14px; border: 1px solid var(--klinecharts-pro-border-color); border-radius: 8px;
+    background: var(--klinecharts-pro-background-color); min-width: 0;
+    legend { padding: 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--klinecharts-pro-text-second-color); }
+  }
   .point-fields { display: grid; grid-template-columns: 16px minmax(60px, 1fr) minmax(150px, 2fr); gap: 8px; align-items: end; margin: 10px 0; }
-  .check { display: flex; align-items: center; gap: 8px; input { width: auto; } }
-  .timeframe-choices { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--klinecharts-pro-text-color); input { width: auto; } }
+  .timeframe-choices { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--klinecharts-pro-border-color); }
 }
 @media (max-width: 600px) { .@{prefix-cls}-drawing-editor .point-fields { grid-template-columns: 16px 1fr; label:last-child { grid-column: 2; } } }

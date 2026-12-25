@@ -48,11 +48,16 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
   const labels = createMemo(() => new Map(INDICATOR_MENU_ITEMS.map(item => {
     const loc = t(item.name.toLowerCase())
     if (!loc.toLocaleLowerCase().startsWith(item.name.toLocaleLowerCase())) return [item.name, loc]
-    let d = loc.slice(item.name.length).trim()
-    if (d.startsWith('(') && d.endsWith(')')) d = d.slice(1, -1).trim()
-    return [item.name, d || loc]
+    const rest = loc.slice(item.name.length).trim()
+    if (rest.startsWith('(') && rest.endsWith(')')) {
+      const inner = rest.slice(1, -1).trim()
+      if (inner) return [item.name, inner]
+    }
+    return [item.name, loc]
   })))
   const labelFor = (item: IndicatorMenuItem) => labels().get(item.name) ?? item.name
+  const defaultPlacement = (item: IndicatorMenuItem): IndicatorPlacement =>
+    item.placements.includes('sub') ? 'sub' : item.placements[0]
 
   const categoryCount = (c: CategoryFilter): number =>
     c === 'favorites' ? props.favorites.length
@@ -118,7 +123,7 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
               }>
                 <Show when={activeCategory() === 'templates'} fallback={
                   <For each={visibleItems()}>{item => (
-                    <div class="indicator-result-row">
+                    <div class="indicator-result-row" onClick={() => props.onAdd(item.name, defaultPlacement(item))}>
                       <div class="indicator-identity">
                         <span class="indicator-code">{item.name}</span>
                         <Show when={labelFor(item).toLocaleLowerCase() !== item.name.toLocaleLowerCase()}><span class="indicator-name">{labelFor(item)}</span></Show>
@@ -126,7 +131,7 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
                       <div class="indicator-placements">
                         <button type="button" class="fav-star" aria-pressed={favoriteSet().has(item.name)}
                           aria-label={`${t('indicator_favorite_toggle')}: ${labelFor(item)}`} title={t('indicator_favorite_toggle')}
-                          onClick={() => props.onToggleFavorite(item.name)}>
+                          onClick={e => { e.stopPropagation(); props.onToggleFavorite(item.name) }}>
                           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.5l6.1-.7z" /></svg>
                         </button>
                         <For each={item.placements}>{pl => {
@@ -134,7 +139,7 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
                           return (
                             <button type="button" class="placement-toggle" classList={{ active: cnt() > 0 }}
                               aria-label={`${t('indicator_add')} ${placementLabel(pl)}: ${labelFor(item)}${cnt() > 0 ? ` (${cnt()})` : ''}`}
-                              onClick={() => props.onAdd(item.name, pl)}>
+                              onClick={e => { e.stopPropagation(); props.onAdd(item.name, pl) }}>
                               <span class="placement-check" aria-hidden="true"><Show when={cnt() > 0} fallback={<PLUS_SVG />}>{cnt()}</Show></span>
                               <span>{placementLabel(pl)}</span>
                             </button>
@@ -145,11 +150,12 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
                   )}</For>
                 }>
                   <For each={props.templates}>{tpl => (
-                    <div class="indicator-result-row indicator-template-row">
+                    <div class="indicator-result-row indicator-template-row" onClick={() => { if (renamingId() !== tpl.id) props.onAddTemplate(tpl, 'sub') }}>
                       <div class="indicator-identity">
                         <span class="indicator-code">{tpl.typeId}</span>
                         <Show when={renamingId() === tpl.id} fallback={<span class="indicator-name">{tpl.name}</span>}>
                           <input class="template-rename-input" value={renamingVal()} aria-label={t('indicator_template_rename')}
+                            onClick={e => e.stopPropagation()}
                             onInput={e => setRenamingVal(e.currentTarget.value)}
                             onKeyDown={e => { if (e.key === 'Enter') commitRename(tpl.id); if (e.key === 'Escape') setRenamingId('') }}
                             onBlur={() => commitRename(tpl.id)} />
@@ -157,14 +163,14 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
                       </div>
                       <div class="indicator-placements">
                         <For each={['main', 'sub'] as IndicatorPlacement[]}>{pl => (
-                          <button type="button" class="placement-toggle" aria-label={`${t('indicator_add')}: ${tpl.name}`} onClick={() => props.onAddTemplate(tpl, pl)}>
+                          <button type="button" class="placement-toggle" aria-label={`${t('indicator_add')}: ${tpl.name}`} onClick={e => { e.stopPropagation(); props.onAddTemplate(tpl, pl) }}>
                             <span class="placement-check" aria-hidden="true"><PLUS_SVG /></span><span>{placementLabel(pl)}</span>
                           </button>
                         )}</For>
-                        <button type="button" class="template-rename" aria-label={`${t('indicator_template_rename')}: ${tpl.name}`} onClick={() => { setRenamingVal(tpl.name); setRenamingId(tpl.id) }}>
+                        <button type="button" class="template-rename" aria-label={`${t('indicator_template_rename')}: ${tpl.name}`} onClick={e => { e.stopPropagation(); setRenamingVal(tpl.name); setRenamingId(tpl.id) }}>
                           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z" /><path d="M13.5 6.5l3 3" /></svg>
                         </button>
-                        <button type="button" class="template-delete" aria-label={`${t('indicator_template_delete')}: ${tpl.name}`} onClick={() => props.onDeleteTemplate(tpl.id)}>
+                        <button type="button" class="template-delete" aria-label={`${t('indicator_template_delete')}: ${tpl.name}`} onClick={e => { e.stopPropagation(); props.onDeleteTemplate(tpl.id) }}>
                           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" /></svg>
                         </button>
                       </div>
