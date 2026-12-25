@@ -27,6 +27,11 @@ export interface SymbolSearchResult {
 export type SymbolResolveErrorCode = 'unknown_symbol' | 'unknown_exchange'
 export interface SymbolResolveError { name: string; code: SymbolResolveErrorCode }
 
+/**
+ * Historical + live market data provider contract.
+ * For quick setups you can also pass `exchange: 'binance'` or `data: KLineData[]`
+ * directly to `HypeChartOptions`, or wrap a TradingView feed with `fromTradingViewDatafeed`.
+ */
 export interface Datafeed {
   subscribeConnection?: (listener: (event: import('./dataRecovery').ConnectionEvent) => void) => () => void
   getHistoryKLineData (symbol: SymbolInfo, period: Period, from: number, to: number): Promise<KLineData[]>
@@ -87,6 +92,23 @@ export interface ChartHeaderButton {
   onClick: () => void
 }
 
+/**
+ * Configuration options for constructing a `HypeChart` / `KLineChartPro` instance.
+ *
+ * @example
+ * ```ts
+ * import { HypeChart } from 'hypecharts'
+ * import 'hypecharts/styles.css'
+ *
+ * const chart = new HypeChart({
+ *   container: 'chart',
+ *   exchange: 'binance',
+ *   symbol: 'BTCUSDT',
+ *   period: '1h',
+ *   theme: 'dark'
+ * })
+ * ```
+ */
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
   drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
@@ -119,6 +141,10 @@ export interface ScreenshotOptions {
   backgroundColor?: string
 }
 
+/**
+ * Live chart controller returned by `new HypeChart(options)`.
+ * Call `dispose()` when unmounting to clean up DOM, ResizeObservers, and feed subscriptions.
+ */
 export interface ChartPro {
   getWorkspace (): import('./workspace').ChartWorkspaceState
   applyWorkspace (state: import('./workspace').ChartWorkspaceState): Promise<void>
