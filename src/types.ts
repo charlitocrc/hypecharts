@@ -2,6 +2,7 @@ import type { KLineData, Styles, DeepPartial, Nullable, Chart } from 'klinechart
 import type { ThemeDefinition } from './theme'
 import type { ChartType } from './chartType'
 import type { PlotStyle } from './persist'
+import type { ChartEventListener, ChartEventName } from './events'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -94,6 +95,7 @@ export interface ChartPro {
   applyWorkspace (state: import('./workspace').ChartWorkspaceState): Promise<void>
   dispose (): void
   getSelection (): ChartSelection | null
+  on<K extends ChartEventName> (event: K, listener: ChartEventListener<K>): () => void
   subscribeSelectionChange (listener: (selection: ChartSelection) => void): () => void
   subscribeDispose (listener: () => void): () => void
   setSelection (request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection>

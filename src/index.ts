@@ -32,6 +32,7 @@ export type {
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
   ChartDiagnostic, ChartDiagnosticCode
 } from './types'
+export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent } from './events'
 export type { ChartType } from './chartType'
 export type { KLineData, Chart, Styles, DeepPartial, Nullable, IndicatorTemplate, OverlayTemplate, Indicator, Overlay } from 'klinecharts'
 export type { ChartWorkspaceState, NamedWorkspace } from './workspace'

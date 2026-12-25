@@ -70,7 +70,7 @@ import { ReplayController, REPLAY_SPEEDS, replayIntervalMs, type ReplaySpeed, ty
 import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './selection'
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
-export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose'>
+export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose'>
 
 export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange'>> {
   symbol: SymbolInfo
@@ -81,6 +81,7 @@ export interface ChartProComponentProps extends Required<Omit<ChartProOptions, '
   onSelectionChange?: (selection: ChartSelection) => void
   onThemeChange?: (theme: string) => void
   onDrawingsChange?: (drawings: StoredDrawing[]) => void
+  onReplayChange?: (state: ReplayState) => void
 }
 
 interface ChartSnapshot {
@@ -872,6 +873,12 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
 
   const replay = new ReplayController()
   const [replayState, setReplayState] = createSignal<ReplayState>(replay.getState())
+  let replayInit = true
+  createEffect(() => {
+    const st = replayState()
+    if (replayInit) { replayInit = false; return }
+    props.onReplayChange?.(st)
+  })
   let replayTimer: Nullable<ReturnType<typeof setInterval>> = null
 
   const clearReplayTimer = () => { if (replayTimer !== null) { clearInterval(replayTimer); replayTimer = null } }
