@@ -36,7 +36,7 @@ export type {
   ChartProOptions, ChartProOptions as HypeChartOptions,
   ChartPro, ChartPro as HypeChartInstance,
   ChartSelection, ChartFeatures, ChartHeaderButton, ChartContextMenuItem, ChartContextMenuContext,
-  ChartWatermarkConfig, ChartWatermarkOptions, ChartCustomFormatters, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
+  ChartWatermarkConfig, ChartWatermarkOptions, ChartCustomFormatters, PriceAxisPosition, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
   DatafeedConfiguration, DatafeedExchange, DatafeedSymbolType, SymbolSearchFilters, SymbolSearchResult,
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
   ChartDiagnostic, ChartDiagnosticCode

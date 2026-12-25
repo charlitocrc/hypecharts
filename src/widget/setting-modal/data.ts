@@ -21,6 +21,7 @@ export const getOptions = (locale: string): SettingOptionItem[] => [
   { key: 'candle.priceMark.low.show', text: i18n('low_price_show', locale), section: 'price_labels', component: 'switch' },
   { key: 'indicator.lastValueMark.show', text: i18n('indicator_last_value_show', locale), section: 'price_labels', component: 'switch' },
   { key: 'yAxis.type', text: i18n('price_axis_type', locale), section: 'price_axis', component: 'select', dataSource: opts(locale, ['normal', 'percentage', 'log']) },
+  { key: 'yAxis.position', text: i18n('price_axis_position', locale), section: 'price_axis', component: 'select', dataSource: opts(locale, ['right', 'left']) },
   { key: 'yAxis.reverse', text: i18n('reverse_coordinate', locale), section: 'price_axis', component: 'switch' }
 ]
 

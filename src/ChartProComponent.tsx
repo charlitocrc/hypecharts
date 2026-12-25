@@ -74,7 +74,7 @@ import { computeSessionOverlay, SESSION_GROUP_ID, type ChartSessionsConfig } fro
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'onContextMenu'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'priceAxisPosition' | 'onContextMenu'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
@@ -1443,13 +1443,29 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     removeHeaderButton: removeHeaderButtonApi,
     setWatermark: next => setWatermarkOpt(next),
     setSessions: next => setSessionsConfig(next),
+    setPriceAxisPosition: pos => {
+      setStyles(prev => ({ ...prev, yAxis: { ...(prev?.yAxis ?? {}), position: pos as any } }))
+      setStoredStyles(prev => ({ ...(prev ?? {}), 'yAxis.position': pos }))
+      requestAnimationFrame(syncChartActionsWidth)
+    },
+    getPriceAxisPosition: () => ((widget?.getStyles()?.yAxis?.position ?? 'right') === 'left' ? 'left' : 'right'),
     startReplay, stopReplay, getReplayState: () => replay.getState(),
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
 
   const syncChartActionsWidth = () => {
-    const width = widget?.getDom(CANDLE_PANE, DomPosition.YAxis)?.clientWidth ?? 0
-    if (chartActionsRef && width > 0) chartActionsRef.style.width = `${width}px`
+    const yAxisDom = widget?.getDom(CANDLE_PANE, DomPosition.YAxis)
+    const width = yAxisDom?.clientWidth ?? 0
+    if (!chartActionsRef || width <= 0) return
+    chartActionsRef.style.width = `${width}px`
+    const isLeft = (widget?.getStyles()?.yAxis?.position ?? 'right') === 'left'
+    if (isLeft) {
+      chartActionsRef.style.right = 'auto'
+      chartActionsRef.style.left = `${drawingBarVisible() ? 52 : 0}px`
+    } else {
+      chartActionsRef.style.left = 'auto'
+      chartActionsRef.style.right = '0px'
+    }
   }
   const handleResize = () => { widget?.resize(); syncChartActionsWidth() }
   let resizeObserver: Nullable<ResizeObserver> = null
@@ -2169,8 +2185,9 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     unbindIndicatorDrag = bindIndicatorDrag({
       chart: widget!, host: widgetRef!, sources: subIndicators, context: () => reqId,
       blocked: () => modalVisible() || loadingVisible(),
-      move: (name, paneId) => moveIndicatorToPane(name, paneId, CANDLE_PANE),
-      label: i18n('indicator_on_chart', props.locale)
+      move: (name, fromPaneId, targetPaneId) => moveIndicatorToPane(name, fromPaneId, targetPaneId),
+      label: () => i18n('indicator_on_chart', locale()),
+      paneLabel: () => i18n('indicator_move_to', locale())
     })
     widgetRef?.addEventListener('mousedown', onStrokeStart, true)
     widgetRef?.addEventListener('touchstart', onStrokeStart, { capture: true, passive: false })

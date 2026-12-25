@@ -127,6 +127,8 @@ export interface ChartCustomFormatters {
   formatPrice?: (price: number) => string
 }
 
+export type PriceAxisPosition = 'left' | 'right'
+
 /**
  * Configuration options for constructing a `HypeChart` / `KLineChartPro` instance.
  *
@@ -148,7 +150,7 @@ export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
   drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption
   watermark?: ChartWatermarkOptions; formatters?: ChartCustomFormatters
-  sessions?: ChartSessionsConfig; allowSecondCandles?: boolean
+  sessions?: ChartSessionsConfig; allowSecondCandles?: boolean; priceAxisPosition?: PriceAxisPosition
   onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
   symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
@@ -219,6 +221,8 @@ export interface ChartPro {
   removeHeaderButton (id: string): void
   setWatermark (watermark?: ChartWatermarkOptions): void
   setSessions (sessions?: ChartSessionsConfig): void
+  setPriceAxisPosition (position: PriceAxisPosition): void
+  getPriceAxisPosition (): PriceAxisPosition
   startReplay (timestamp?: number): boolean
   stopReplay (): void
   getReplayState (): import('./replay').ReplayState

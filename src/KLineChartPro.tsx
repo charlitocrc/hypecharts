@@ -1,7 +1,7 @@
 import { render } from 'solid-js/web'
 import { utils, Nullable, DeepPartial, Styles, Chart, ActionType } from 'klinecharts'
 import ChartProComponent, { type ChartProComponentApi } from './ChartProComponent'
-import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions } from './types'
+import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions, PriceAxisPosition } from './types'
 import type { ChartSessionsConfig } from './sessions'
 import type { ChartType } from './chartType'
 import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName } from './events'
@@ -74,10 +74,13 @@ export default class KLineChartPro implements ChartPro {
     this._container.classList.add('klinecharts-pro')
     const initialTheme = options.theme ?? 'dark'
     applyThemeCssVars(this._container, resolveTheme(initialTheme))
+    const mergedStyles: DeepPartial<Styles> = options.priceAxisPosition
+      ? { ...(options.styles ?? {}), yAxis: { ...(options.styles?.yAxis ?? {}), position: options.priceAxisPosition as any } }
+      : (options.styles ?? {})
     this._dispose = render(() => (
       <ChartProComponent
         ref={(c: ChartProComponentApi) => { this._chartApi = c }}
-        styles={options.styles ?? {}} theme={initialTheme} locale={options.locale ?? 'en-US'}
+        styles={mergedStyles} theme={initialTheme} locale={options.locale ?? 'en-US'}
         drawingBarVisible={options.features?.drawingBar === false ? false : (options.drawingBarVisible ?? true)}
         features={options.features} headerButtons={options.headerButtons}
         watermark={options.watermark} formatters={options.formatters} onContextMenu={options.onContextMenu}
@@ -258,6 +261,12 @@ export default class KLineChartPro implements ChartPro {
   }
   setSessions (sessions?: ChartSessionsConfig): void {
     if (!this._disposing) this._chartApi?.setSessions?.(sessions)
+  }
+  setPriceAxisPosition (position: PriceAxisPosition): void {
+    if (!this._disposing) this._chartApi?.setPriceAxisPosition?.(position)
+  }
+  getPriceAxisPosition (): PriceAxisPosition {
+    return this._chartApi?.getPriceAxisPosition?.() ?? 'right'
   }
   startReplay (timestamp?: number): boolean { return this._chartApi?.startReplay?.(timestamp) ?? false }
   stopReplay (): void { this._chartApi?.stopReplay?.() }

@@ -79,6 +79,7 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
   const initialTimezone = useRef(props.timezone)
   const initialStyles = useRef<DeepPartial<Styles> | undefined>(props.styles)
   const initialSessionsKey = useRef(props.sessions ? JSON.stringify(props.sessions) : '')
+  const initialPriceAxisPosition = useRef(props.priceAxisPosition)
 
   useEffect(() => {
     const el = containerRef.current
@@ -110,6 +111,7 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         watermark: props.watermark,
         sessions: props.sessions,
         allowSecondCandles: props.allowSecondCandles,
+        priceAxisPosition: props.priceAxisPosition,
         formatters: props.formatters ? {
           ...(props.formatters.formatDate ? { formatDate: (ts, type) => callbacksRef.current.formatters!.formatDate!(ts, type) } : {}),
           ...(props.formatters.formatBigNumber ? { formatBigNumber: v => callbacksRef.current.formatters!.formatBigNumber!(v) } : {}),
@@ -227,6 +229,15 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       chart.setSessions(props.sessions)
     }
   }, [props.sessions])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || !props.priceAxisPosition) return
+    if (props.priceAxisPosition !== initialPriceAxisPosition.current) {
+      initialPriceAxisPosition.current = props.priceAxisPosition
+      chart.setPriceAxisPosition(props.priceAxisPosition)
+    }
+  }, [props.priceAxisPosition])
 
   return createElement('div', {
     ref: containerRef,
