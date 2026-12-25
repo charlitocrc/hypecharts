@@ -3,6 +3,7 @@ import type { ThemeDefinition } from './theme'
 import type { ChartType } from './chartType'
 import type { PlotStyle } from './persist'
 import type { ChartEventListener, ChartEventName } from './events'
+import type { ChartOrder, ChartPosition } from './trading'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -104,6 +105,11 @@ export interface ChartPro {
   getDrawings (): import('./persist').StoredDrawing[]
   setDrawings (drawings: import('./persist').StoredDrawing[]): void
   subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void
+  setOrders (orders: ChartOrder[]): void
+  getOrders (): ChartOrder[]
+  setPositions (positions: ChartPosition[]): void
+  getPositions (): ChartPosition[]
+  clearTrading (): void
   addIndicator (name: string, options?: AddIndicatorOptions): string | null
   removeIndicator (idOrName: string): boolean
   getIndicators (): ChartIndicatorInfo[]

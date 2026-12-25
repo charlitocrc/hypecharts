@@ -4,6 +4,7 @@ import ChartProComponent, { type ChartProComponentApi } from './ChartProComponen
 import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions } from './types'
 import type { ChartType } from './chartType'
 import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName } from './events'
+import { TradingOverlayController, type ChartOrder, type ChartPosition } from './trading'
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
@@ -39,12 +40,17 @@ export default class KLineChartPro implements ChartPro {
   private _drawingsListeners = new Set<(drawings: import('./persist').StoredDrawing[]) => void>()
   private _disposeListeners = new Set<() => void>()
   private _events = new TypedEventEmitter<ChartEventMap>()
+  private _trading: TradingOverlayController
   private _crosshairHandler: ((data: any) => void) | null = null
   private _visibleRangeHandler: ((data: any) => void) | null = null
   private _disposing = false
 
   constructor (options: ChartProOptions) {
     this._diagnostics = new DiagnosticReporter(options.onDiagnostic)
+    this._trading = new TradingOverlayController(() => this.getChart(), {
+      onOrderMove: evt => { if (!this._disposing) this._events.emit('orderMove', evt) },
+      onOrderCancel: evt => { if (!this._disposing) this._events.emit('orderCancel', evt) }
+    })
     this._container = utils.isString(options.container) ? document.getElementById(options.container as string) : (options.container as HTMLElement)
     if (!this._container?.classList) {
       this._diagnostics.report({ code: 'container_not_found' })
@@ -192,6 +198,11 @@ export default class KLineChartPro implements ChartPro {
   }
   getDrawings (): import('./persist').StoredDrawing[] { return this._chartApi?.getDrawings?.() ?? [] }
   setDrawings (drawings: import('./persist').StoredDrawing[]): void { this._chartApi?.setDrawings?.(drawings) }
+  setOrders (orders: ChartOrder[]): void { if (!this._disposing) this._trading.setOrders(orders) }
+  getOrders (): ChartOrder[] { return this._disposing ? [] : this._trading.getOrders() }
+  setPositions (positions: ChartPosition[]): void { if (!this._disposing) this._trading.setPositions(positions) }
+  getPositions (): ChartPosition[] { return this._disposing ? [] : this._trading.getPositions() }
+  clearTrading (): void { if (!this._disposing) this._trading.clear() }
   subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void {
     if (this._disposing || this._dispose === null) return () => {}
     this._drawingsListeners.add(listener)
@@ -240,6 +251,7 @@ export default class KLineChartPro implements ChartPro {
     this._disposing = true
     this._diagnostics.stop(); this._diagnosticObserver?.disconnect()
     if (this._diagnosticFrame !== null) cancelAnimationFrame(this._diagnosticFrame)
+    this._trading.clear()
     this._teardownCrosshairBridge()
     this._teardownVisibleRangeBridge()
     this._events.clear()

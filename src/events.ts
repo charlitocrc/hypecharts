@@ -1,6 +1,7 @@
 import type { KLineData } from 'klinecharts'
 import type { StoredDrawing } from './persist'
 import type { ReplayState } from './replay'
+import type { OrderCancelEvent, OrderMoveEvent } from './trading'
 import type { ChartSelection } from './types'
 
 export interface ChartCrosshairEvent {
@@ -24,6 +25,8 @@ export interface ChartEventMap {
   crosshair: ChartCrosshairEvent
   visibleRange: ChartVisibleRangeEvent
   replay: ReplayState
+  orderMove: OrderMoveEvent
+  orderCancel: OrderCancelEvent
   dispose: void
 }
 
