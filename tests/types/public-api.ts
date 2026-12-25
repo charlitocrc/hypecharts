@@ -68,7 +68,7 @@ const workspace: ChartWorkspaceState = chart.getWorkspace()
 const restored: Promise<void> = chart.applyWorkspace(workspace)
 // Legacy setters still return immediately alongside the awaitable selection method.
 const symbolResult: void = chart.setSymbol(symbol)
-const periodResult: void = chart.setPeriod(options.period)
+const periodResult: void = chart.setPeriod(options.period!)
 const selectionRequest: ChartSelectionRequest = { symbol: 'TEST:ETH', period: options.period }
 const selectionOptions: ChartSelectionOptions = { signal: new AbortController().signal }
 const selected: Promise<ChartSelection> = chart.setSelection(selectionRequest, selectionOptions)
@@ -78,7 +78,7 @@ selected.catch((error: unknown) => {
     const cause: unknown = error.cause
   }
 })
-chart.setSelection({ period: options.period })
+chart.setSelection({ period: options.period! })
 // @ts-expect-error at least one selection field is required
 chart.setSelection({})
 // @ts-expect-error cancellation uses AbortSignal

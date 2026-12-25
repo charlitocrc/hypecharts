@@ -82,10 +82,12 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     let cancelled = false
     let cleanup: (() => void) | null = null
 
-    void import('../KLineChartPro').then(({ default: KLineChartPro }) => {
+    void import('../KLineChartPro').then(mod => {
       if (cancelled || !containerRef.current) return
+      const Ctor = (mod as unknown as { KLineChartPro?: typeof mod.default; default?: typeof mod.default }).KLineChartPro ?? mod.default
+      if (!Ctor) return
 
-      const chart = new KLineChartPro({
+      const chart = new Ctor({
         container: el,
         symbol: props.symbol,
         period: props.period,

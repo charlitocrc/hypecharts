@@ -1,7 +1,7 @@
 {
   "name": "hypecharts",
   "version": "0.1.0",
-  "description": "Open-source financial charting built on KLineChart — 188 indicators, 97 drawing tools, Theme API, Bar Replay, live Hyperliquid/Binance datafeeds, no license fees.",
+  "description": "Open-source financial charting built on KLineChart — 188 indicators, 97 drawing tools, Theme API, Bar Replay, Orders/Positions API, React wrapper, and 9 live exchange datafeeds.",
   "type": "module",
   "main": "./dist/klinecharts-pro.cjs",
   "module": "./dist/klinecharts-pro.js",
@@ -17,6 +17,28 @@
         "default": "./dist/klinecharts-pro.cjs"
       },
       "default": "./dist/klinecharts-pro.js"
+    },
+    "./datafeeds": {
+      "import": {
+        "types": "./dist/datafeeds.d.ts",
+        "default": "./dist/datafeeds.js"
+      },
+      "require": {
+        "types": "./dist/datafeeds.d.cts",
+        "default": "./dist/datafeeds.cjs"
+      },
+      "default": "./dist/datafeeds.js"
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      },
+      "default": "./dist/react.js"
     },
     "./styles.css": "./dist/klinecharts-pro.css",
     "./dist/klinecharts-pro.css": "./dist/klinecharts-pro.css",
@@ -49,13 +71,21 @@
   "author": "liihuu",
   "license": "Apache-2.0",
   "private": false,
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "scripts": {
     "dev": "vite --config vite.config.demo.ts --force",
     "demo": "vite --config vite.config.demo.ts --force",
     "test": "vitest run --environment node",
     "test:types": "tsc --project tests/types/tsconfig.json",
-    "build-core": "tsc && vite build",
-    "build-dts": "dts-bundle-generator --no-banner true --umd-module-name klinechartspro -o dist/index.d.ts src/index.ts && node scripts/package-types.mjs",
+    "build-core": "tsc && vite build && node scripts/build-subpaths.mjs",
+    "build-dts": "dts-bundle-generator --no-banner true --umd-module-name klinechartspro -o dist/index.d.ts src/index.ts && dts-bundle-generator --no-banner true -o dist/datafeeds.d.ts src/datafeeds/index.ts && dts-bundle-generator --no-banner true --external-imports react -o dist/react.d.ts src/react/index.ts && node scripts/package-types.mjs",
     "build": "npm run build-core && npm run build-dts",
     "prepack": "npm run build",
     "test:package": "node scripts/package-smoke.mjs",
