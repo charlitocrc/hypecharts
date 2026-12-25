@@ -59,9 +59,27 @@ export type BuiltinExchange =
   | 'binance' | 'hyperliquid' | 'bybit' | 'okx' | 'coinbase'
   | 'kraken' | 'kucoin' | 'dydx' | 'lighter'
 
+export interface ChartFeatures {
+  header?: boolean
+  symbolSearch?: boolean
+  compare?: boolean
+  timeframes?: boolean
+  indicators?: boolean
+  replay?: boolean
+  chartType?: boolean
+  settings?: boolean
+  fullscreen?: boolean
+  screenshot?: boolean
+  undoRedo?: boolean
+  workspaces?: boolean
+  objectTree?: boolean
+  drawingBar?: boolean
+  contextMenu?: boolean
+}
+
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
+  drawingBarVisible?: boolean; features?: ChartFeatures; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
   datafeed?: Datafeed; data?: KLineData[]; exchange?: BuiltinExchange
   onSymbolResolveError?: (error: SymbolResolveError) => void

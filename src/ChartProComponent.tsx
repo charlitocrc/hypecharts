@@ -72,9 +72,10 @@ import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 
 export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading'>
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features'>> {
   symbol: SymbolInfo
   period: Period
+  features?: import('./types').ChartFeatures
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
   onSymbolResolveError?: (error: SymbolResolveError) => void
@@ -1301,6 +1302,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (longPressOrigin && (Math.abs(e.clientX - longPressOrigin.x) > 10 || Math.abs(e.clientY - longPressOrigin.y) > 10)) cancelLongPress()
   }
   const openContextMenu = (clientX: number, clientY: number) => {
+    if (props.features?.contextMenu === false) return
     if (!widget || !widgetRef) return
     const point = widget.convertFromPixel([{ y: clientY - widgetRef.getBoundingClientRect().top }], { paneId: CANDLE_PANE, absolute: true })
     const value = firstOf(point)?.value
@@ -2354,21 +2356,24 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         locale={props.locale} drawing={drawing} periods={effectivePeriods()} defaultPreset={defaultDrawingPresets()[drawing.name]}
         onSetDefaultPreset={name => setDefaultDrawingPreset(drawing.name, name)} onSave={saveDrawing} onClose={() => setDrawingEditor(null)}/>
       }</Show>
-      <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
-        onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
-        onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
-        onIndicatorClick={() => setIndicatorModalVisible(v => !v)}
-        onSettingClick={() => setSettingModalVisible(v => !v)}
-        onReplayClick={() => replayState().status === 'idle' ? enterReplayPicking() : stopReplay()}
-        replayActive={replayState().status !== 'idle'}
-        onScreenshotClick={() => { if (widget) setScreenshotUrl(widget.getConvertPictureUrl(true, 'jpeg', props.theme === 'dark' ? '#151517' : '#ffffff')) }}
-        symbolLabel={searchAvailable() ? qualifiedSymbolName(symbol()) : ''}
-        onSymbolClick={() => openSymbolSearch('symbol')} compareEnabled={searchAvailable()} onCompareClick={() => openSymbolSearch('compare')}
-        canUndo={!loadingVisible() && historyState().canUndo} canRedo={!loadingVisible() && historyState().canRedo}
-        undoTitle={historyTitle('undo_action', historyState().undoLabel)} redoTitle={historyTitle('redo_action', historyState().redoLabel)}
-        onUndo={() => travelHistory('undo')} onRedo={() => travelHistory('redo')}
-        onWorkspaces={() => setWorkspaceModalVisible(true)}
-        onObjects={() => { cancelDrawing(); setDrawingManagerVisible(v => !v) }} objectsVisible={drawingManagerVisible()}/>
+      <Show when={props.features?.header !== false}>
+        <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
+          features={props.features}
+          onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
+          onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
+          onIndicatorClick={() => setIndicatorModalVisible(v => !v)}
+          onSettingClick={() => setSettingModalVisible(v => !v)}
+          onReplayClick={() => replayState().status === 'idle' ? enterReplayPicking() : stopReplay()}
+          replayActive={replayState().status !== 'idle'}
+          onScreenshotClick={() => { if (widget) setScreenshotUrl(widget.getConvertPictureUrl(true, 'jpeg', props.theme === 'dark' ? '#151517' : '#ffffff')) }}
+          symbolLabel={searchAvailable() ? qualifiedSymbolName(symbol()) : ''}
+          onSymbolClick={() => openSymbolSearch('symbol')} compareEnabled={searchAvailable()} onCompareClick={() => openSymbolSearch('compare')}
+          canUndo={!loadingVisible() && historyState().canUndo} canRedo={!loadingVisible() && historyState().canRedo}
+          undoTitle={historyTitle('undo_action', historyState().undoLabel)} redoTitle={historyTitle('redo_action', historyState().redoLabel)}
+          onUndo={() => travelHistory('undo')} onRedo={() => travelHistory('redo')}
+          onWorkspaces={() => setWorkspaceModalVisible(true)}
+          onObjects={() => { cancelDrawing(); setDrawingManagerVisible(v => !v) }} objectsVisible={drawingManagerVisible()}/>
+      </Show>
       <div class="klinecharts-pro-content">
         <Show when={workspaceModalVisible()}>
           <WorkspaceModal locale={props.locale} capture={() => [captureWorkspace()]} load={async ws => {
@@ -2413,11 +2418,13 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             <Show when={dataState() === 'error'}><Button onClick={() => setRetryTick(t => t + 1)}>{i18n('retry', props.locale)}</Button></Show>
           </Empty>
         </Show>
-        <div class="klinecharts-pro-drawing-toggle" role="button" tabIndex={0} aria-expanded={drawingBarVisible()}
-          classList={{ 'is-open': drawingBarVisible() }} title={drawingBarVisible() ? 'Hide Drawings Toolbar' : 'Show Drawings Toolbar'}
-          onKeyDown={keyClick} onClick={() => { startTransition(() => setDrawingBarVisible(!drawingBarVisible())).catch(() => {}) }}>
-          <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
+        <Show when={props.features?.drawingBar !== false}>
+          <div class="klinecharts-pro-drawing-toggle" role="button" tabIndex={0} aria-expanded={drawingBarVisible()}
+            classList={{ 'is-open': drawingBarVisible() }} title={drawingBarVisible() ? 'Hide Drawings Toolbar' : 'Show Drawings Toolbar'}
+            onKeyDown={keyClick} onClick={() => { startTransition(() => setDrawingBarVisible(!drawingBarVisible())).catch(() => {}) }}>
+            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </Show>
         <Show when={drawingBarVisible()}>
           <DrawingBar locale={props.locale} favorites={toolbarFavorites()} onToggleFavorite={toggleToolbarFavorite}
             activeName={activeTool()} cursorMode={cursorMode()} continuous={continuousDrawing()}

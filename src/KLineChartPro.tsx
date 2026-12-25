@@ -70,7 +70,8 @@ export default class KLineChartPro implements ChartPro {
       <ChartProComponent
         ref={(c: ChartProComponentApi) => { this._chartApi = c }}
         styles={options.styles ?? {}} theme={initialTheme} locale={options.locale ?? 'en-US'}
-        drawingBarVisible={options.drawingBarVisible ?? true}
+        drawingBarVisible={options.features?.drawingBar === false ? false : (options.drawingBarVisible ?? true)}
+        features={options.features}
         symbol={normalizeSymbol(options.symbol)} period={normalizePeriod(options.period)}
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
         timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
