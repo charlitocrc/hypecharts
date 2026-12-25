@@ -3,12 +3,80 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HypeCharts — open-source crypto charting</title>
-  <meta name="description" content="Open-source (Apache-2.0) crypto charting library. 80 indicators, 59 drawing tools, live Hyperliquid and Binance datafeeds." />
+  <title>HypeCharts — Open-Source Financial &amp; Crypto Charting Library</title>
+  <meta name="description" content="Open-source (Apache-2.0) TradingView alternative for crypto and financial markets: 188 technical indicators, 97 drawing tools, 13 chart styles, 9 live exchange datafeeds, React wrapper, Web Component, Bar Replay, and TradingView/UDF adapters." />
+  <meta name="keywords" content="hypecharts, open source tradingview alternative, crypto charting library, candlestick chart, react financial chart, klinecharts, technical indicators, hyperliquid chart, binance chart, udf datafeed" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#1d1e20" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="HypeCharts" />
+  <meta property="og:title" content="HypeCharts — Open-Source Financial &amp; Crypto Charting Library" />
+  <meta property="og:description" content="188 indicators, 97 drawing tools, 9 live exchanges, React wrapper, Web Component, Bar Replay, Orders/Positions API, and TradingView/UDF adapters. Apache-2.0." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="HypeCharts — Open-Source Financial &amp; Crypto Charting Library" />
+  <meta name="twitter:description" content="188 indicators, 97 drawing tools, 9 live exchange datafeeds, React wrapper, and TradingView/UDF adapters. Apache-2.0." />
   <link rel="icon" type="image/svg+xml" href="/symbol.svg" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="HypeCharts LLM &amp; Agent Summary" />
+  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="HypeCharts Full LLM API Reference" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "HypeCharts",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Web",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "description": "Open-source (Apache-2.0) financial and crypto charting library with 188 technical indicators, 97 drawing tools, 13 chart styles, 9 live exchange datafeeds, Bar Replay, Theme API, React wrapper, Web Component, and TradingView/UDF datafeed adapters.",
+      "url": "https://github.com/charlitocrc/hypecharts",
+      "downloadUrl": "https://www.npmjs.com/package/hypecharts",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "188 technical indicators and candlestick/chart patterns",
+        "97 drawing tools including Fibonacci, Gann, Elliott Waves, and Volume Profiles",
+        "13 chart styles including Heikin Ashi, Renko, and Line Break",
+        "9 built-in live exchange datafeeds (Hyperliquid, Binance, Bybit, OKX, Coinbase, Kraken, KuCoin, dYdX v4, Lighter)",
+        "SSR-safe React wrapper (hypecharts/react) and <hype-chart> Web Component",
+        "TradingView JS API and UDF datafeed migration adapters",
+        "Host-owned Orders, Positions, and Execution Marks APIs",
+        "Bar Replay, Theme Registry API, UI Feature Flags, and Pluggable Storage"
+      ]
+    }
+  </script>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Static semantic fallback for search crawlers and non-JS AI agents; replaced on client hydration -->
+    <main style="max-width:860px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <h1>HypeCharts — Open-Source Financial &amp; Crypto Charting Library</h1>
+      <p>Apache-2.0 open-source charting library with 188 technical indicators, 97 drawing tools, 13 chart styles, 9 built-in live exchange datafeeds, Bar Replay, Theme API, React wrapper (<code>hypecharts/react</code>), Web Component (<code>&lt;hype-chart&gt;</code>), and TradingView/UDF migration adapters.</p>
+      <h2>Install &amp; Quickstart</h2>
+      <pre><code>npm install hypecharts
+
+import { HypeChart } from 'hypecharts'
+import 'hypecharts/styles.css'
+
+const chart = new HypeChart({
+  container: 'chart',
+  exchange: 'binance',
+  symbol: 'BTCUSDT',
+  period: '1h',
+  theme: 'dark'
+})</code></pre>
+      <h2>Links &amp; Agent Resources</h2>
+      <ul>
+        <li><a href="/llms.txt">llms.txt — Concise LLM &amp; Coding Agent Guide</a></li>
+        <li><a href="/llms-full.txt">llms-full.txt — Complete API &amp; Migration Reference</a></li>
+        <li><a href="/supercharts.html">Supercharts Live Workspace</a></li>
+        <li><a href="/widget-builder.html">Interactive Widget Builder</a></li>
+        <li><a href="/embed.html">Iframe Embed Route</a></li>
+        <li><a href="https://github.com/charlitocrc/hypecharts">GitHub Repository</a></li>
+      </ul>
+    </main>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

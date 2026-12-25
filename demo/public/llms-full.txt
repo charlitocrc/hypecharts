@@ -1,0 +1,96 @@
+# HypeCharts — Full LLM & Developer API Reference
+
+Package: `hypecharts` (Apache-2.0, zero runtime dependencies)
+Repository: https://github.com/charlitocrc/hypecharts
+
+## 1. Installation & Imports
+
+```bash
+npm install hypecharts
+```
+
+- Core + CSS:
+  ```ts
+  import { HypeChart } from 'hypecharts'
+  import 'hypecharts/styles.css'
+  ```
+- React (SSR-safe, Next.js App Router compatible):
+  ```tsx
+  import { HypeChart } from 'hypecharts/react'
+  import 'hypecharts/styles.css'
+  ```
+- Tree-shakeable datafeeds only:
+  ```ts
+  import { BinanceDatafeed, createStaticDatafeed, fromTradingViewDatafeed, createUdfDatafeed } from 'hypecharts/datafeeds'
+  ```
+- Zero-bundler HTML Web Component:
+  ```html
+  <link rel="stylesheet" href="https://unpkg.com/hypecharts/dist/klinecharts-pro.css" />
+  <script type="module">
+    import { defineHypeChartElement } from 'https://unpkg.com/hypecharts/dist/klinecharts-pro.js'
+    defineHypeChartElement()
+  </script>
+  <hype-chart exchange="binance" symbol="BTCUSDT" period="1h" theme="dark" style="height:520px"></hype-chart>
+  ```
+
+## 2. Constructor Options (`HypeChartOptions` / `ChartProOptions`)
+
+Provide `container` plus ONE of `datafeed`, `data`, or `exchange`:
+
+- `container: string | HTMLElement` (required) — Element ID or DOM node with non-zero height.
+- `exchange?: 'binance' | 'hyperliquid' | 'bybit' | 'okx' | 'coinbase' | 'kraken' | 'kucoin' | 'dydx' | 'lighter'`
+- `data?: KLineData[]` — Static OHLCV array (`{ timestamp, open, high, low, close, volume }`).
+- `datafeed?: Datafeed` — Custom datafeed (`getHistoryKLineData`, `subscribe`, `unsubscribe`, optional `config`, `searchSymbols`, `resolveSymbol`, `getServerTime`).
+- `symbol?: SymbolInfo | string` — Default `'CHART'`. Accepts `'BTCUSDT'`, `'BINANCE:BTCUSDT'`, or `SymbolInfo`.
+- `period?: Period | string` — Default `'15m'`. Accepts `'1m'`, `'5m'`, `'15m'`, `'1h'`, `'4h'`, `'1d'`, `'1w'`, `'1M'`, etc.
+- `theme?: string | ThemeDefinition` — Default `'dark'`. Built-ins: `'dark'`, `'black'`, `'graphite'`, `'matrix'`, `'light'`.
+- `locale?: string` — Default `'en-US'` (also `'zh-CN'`).
+- `timezone?: string` — Default `'Etc/UTC'`.
+- `features?: ChartFeatures` — Granular UI toggles (all default `true`):
+  `header`, `symbolSearch`, `compare`, `timeframes`, `indicators`, `replay`, `chartType`, `settings`, `fullscreen`, `screenshot`, `undoRedo`, `workspaces`, `objectTree`, `drawingBar`, `contextMenu`.
+- `headerButtons?: ChartHeaderButton[]` — Custom toolbar buttons `{ id, text, title?, align?: 'left' | 'right', active?, onClick }`.
+- `storage?: 'localStorage' | 'memory' | false | ChartStorageAdapter` — Persistence backend (default `'localStorage'`).
+- `mainIndicators?: string[]` — Default `['MA']`.
+- `subIndicators?: string[]` — Default `['VOL']`.
+- `styles?: DeepPartial<Styles>` — Raw KLineChart canvas style overrides.
+- `onDiagnostic?: (diagnostic: ChartDiagnostic) => void`
+
+## 3. Instance Methods (`ChartPro`)
+
+- **Events:** `chart.on(event, listener) => unsubscribe`
+  Events: `'selection'`, `'theme'`, `'drawings'`, `'crosshair'`, `'visibleRange'`, `'replay'`, `'orderMove'`, `'orderCancel'`, `'dispose'`.
+- **Selection:** `setSelection({ symbol?, period? })`, `getSelection()`, `setSymbol(s)`, `setPeriod(p)`.
+- **Indicators:** `addIndicator(name, { pane?, calcParams?, source?, offset?, timeframe?, plots? })`, `removeIndicator(idOrName)`, `getIndicators()`.
+- **Chart Type & View:** `setChartType(type)`, `getChartType()`, `scrollToTimestamp(ms)`, `captureScreenshot({ includeOverlay?, type?, backgroundColor? })`.
+- **Theme & Styles:** `setTheme(nameOrDef)`, `getTheme()`, `setStyles(styles)`, `registerTheme(name, def)`.
+- **Header Buttons:** `addHeaderButton(btn) => remove`, `removeHeaderButton(id)`.
+- **Host-Owned Trading Lines (isolated from drawing persistence & undo/redo):**
+  - `setOrders(orders: ChartOrder[])`, `getOrders()`
+  - `setPositions(positions: ChartPosition[])`, `getPositions()`
+  - `clearTrading()`
+  - Listen to edits/cancels: `chart.on('orderMove', ({ order, price }) => ...)` and `chart.on('orderCancel', ({ order }) => ...)`.
+- **Execution Marks & Programmatic Shapes (isolated from drawing persistence):**
+  - `setMarks(marks: ChartMark[])`, `getMarks()`, `clearMarks()`
+  - `createShape(name, { points, styles?, extendData?, lock?, paneId? })`, `removeShape(id)`
+- **Bar Replay:** `startReplay(timestamp?)`, `stopReplay()`, `getReplayState()`.
+- **Workspaces & Drawings:** `getWorkspace()`, `applyWorkspace(state)`, `getDrawings()`, `setDrawings(drawings)`.
+- **Cleanup:** `dispose()`.
+
+## 4. TradingView Migration Adapters
+
+```ts
+import { fromTradingViewDatafeed, createUdfDatafeed } from 'hypecharts/datafeeds'
+
+const feedFromTvJs = fromTradingViewDatafeed(existingTvDatafeed)
+const feedFromUdf = createUdfDatafeed('https://your-udf-server.example.com')
+```
+
+## 5. Multi-Chart Sync & Grid
+
+```ts
+import { createChartSyncGroup, createChartGrid } from 'hypecharts'
+
+const sync = createChartSyncGroup({ range: true, crosshair: true, drawings: true })
+sync.add(chartA)
+sync.add(chartB)
+```

@@ -1,0 +1,56 @@
+# HypeCharts
+
+> Open-source (Apache-2.0) financial and cryptocurrency charting library built on a patched KLineChart core. Zero runtime dependencies, 188 technical indicators, 97 drawing tools, 13 chart styles, 9 live exchange datafeeds, Bar Replay, Theme API, SSR-safe React wrapper, Web Component, and TradingView/UDF datafeed adapters.
+
+## Quick Install
+
+```bash
+npm install hypecharts
+```
+
+## Subpath Exports
+
+- `hypecharts` — Core `HypeChart` (`KLineChartPro`), themes, replay, orders/positions, marks/shapes, multi-chart sync, Web Component (`defineHypeChartElement`), and all datafeeds.
+- `hypecharts/react` — SSR-safe `forwardRef` `<HypeChart />` React component (optional `react >= 18` peer dependency).
+- `hypecharts/datafeeds` — Tree-shakeable exchange feeds (`HyperliquidDatafeed`, `BinanceDatafeed`, `BybitDatafeed`, `OkxDatafeed`, `CoinbaseDatafeed`, `KrakenDatafeed`, `KucoinDatafeed`, `DydxDatafeed`, `LighterDatafeed`), `createStaticDatafeed`, `createExchangeDatafeed`, `fromTradingViewDatafeed`, `createUdfDatafeed`, `createCompositeDatafeed`, `createAggregatingDatafeed`.
+- `hypecharts/styles.css` — Required stylesheet.
+
+## Minimal Examples
+
+### TypeScript / Vanilla JS
+```ts
+import { HypeChart } from 'hypecharts'
+import 'hypecharts/styles.css'
+
+const chart = new HypeChart({
+  container: 'chart',
+  exchange: 'binance',
+  symbol: 'BTCUSDT',
+  period: '1h',
+  theme: 'dark'
+})
+```
+
+### React / Next.js
+```tsx
+import { HypeChart } from 'hypecharts/react'
+import 'hypecharts/styles.css'
+
+<HypeChart exchange="hyperliquid" symbol="BTC" period="15m" theme="graphite" style={{ height: 520 }} />
+```
+
+### Static OHLCV Data
+```ts
+new HypeChart({
+  container: 'chart',
+  data: [{ timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1200 }]
+})
+```
+
+## Links
+
+- [Full API & Agent Reference](/llms-full.txt): Complete typed options, methods, events, TradingView migration, and examples
+- [Supercharts Demo](/supercharts.html): Full multi-exchange live charting workspace
+- [Widget Builder](/widget-builder.html): Interactive embed configurator (React, HTML, Iframe, TS)
+- [Iframe Embed](/embed.html?exchange=binance&symbol=BTCUSDT&period=1h&theme=dark): Direct embeddable chart URL
+- [GitHub Repository](https://github.com/charlitocrc/hypecharts): Apache-2.0 source code

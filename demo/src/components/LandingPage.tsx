@@ -1,44 +1,44 @@
 import { EmbeddedChart } from './EmbeddedChart'
 
 const STATS = [
-  { num: '80', label: 'Indicators', variant: 'stat-plum' },
-  { num: '59', label: 'Drawing tools', variant: 'stat-brick' },
+  { num: '188', label: 'Indicators', variant: 'stat-plum' },
+  { num: '97', label: 'Drawing tools', variant: 'stat-brick' },
   { num: '13', label: 'Chart styles', variant: 'stat-plum' },
-  { num: '3', label: 'Live feeds', variant: 'stat-brick' }
+  { num: '9', label: 'Live exchanges', variant: 'stat-brick' }
 ] as const
 
 const FEATURES = [
   {
-    title: '80 indicators',
-    body: 'From MA and Bollinger to Ichimoku, Supertrend and volume profiles — with editable params, per-plot styling and multiple instances of the same study.'
+    title: '188 indicators & patterns',
+    body: 'MA, Bollinger, Ichimoku, Supertrend, volume profiles, 44 candlestick patterns and 18 auto chart patterns — with editable params, per-plot styling and multi-instance support.'
   },
   {
-    title: '59 drawing tools',
-    body: 'Trend lines to pitchforks, Fibonacci/Gann, wave patterns, position and measurement tools, freehand brushes — with magnets and continuous mode.'
+    title: '97 drawing tools',
+    body: 'Trend lines, pitchforks, Fibonacci & Gann, Elliott waves, cycles, projection & volume profiles, brushes and annotations — with magnets, presets and multi-chart sync.'
   },
   {
-    title: 'Undo / redo',
-    body: 'A unified named history across drawings, indicator layout and chart type. Ctrl/⌘Z everywhere.'
+    title: '9 live exchange datafeeds',
+    body: 'Hyperliquid, Binance, Bybit, OKX, Coinbase, Kraken, KuCoin, dYdX v4 and Lighter ship in-tree — plus TradingView JS API and UDF migration adapters.'
   },
   {
-    title: '13 chart styles',
-    body: 'Candles in four treatments, OHLC bars, area, line, step line, baseline and HLC area — plus Heikin Ashi, Renko and Line Break transformations.'
+    title: 'React, Web Component & Embed',
+    body: 'Drop in an SSR-safe <HypeChart /> from hypecharts/react, a zero-bundler <hype-chart> Custom Element, or an /embed.html iframe with granular UI feature flags.'
   },
   {
-    title: 'Real-time datafeed API',
-    body: 'One small interface — history paging plus WebSocket subscribe — is all an exchange integration needs. Hyperliquid, Binance Spot, and Binance Futures ship in-tree.'
+    title: 'Trading overlays & marks',
+    body: 'Host-owned position, PnL, liquidation, open-order lines (drag-to-modify & cancel) and candle execution marks — isolated from drawing persistence and undo/redo.'
   },
   {
-    title: 'Persisted workspaces',
-    body: 'Per-symbol drawings, indicator instances, params and pane heights survive reloads, along with zoom state.'
+    title: 'Bar Replay & Theme API',
+    body: 'Step through historical bars at variable speeds, switch between 5 built-in themes (Dark, Pitch Black, Graphite, Matrix, Light) or register custom themes in code.'
   },
   {
-    title: 'i18n & time zones',
-    body: 'English and 简体中文, 18 time zones, light/dark themes, full-screen and screenshot export.'
+    title: '13 chart styles & undo/redo',
+    body: 'Candles, OHLC, area, line, step line, baseline, HLC area, Heikin Ashi, Renko and Line Break — backed by unified named undo/redo (Ctrl/⌘Z).'
   },
   {
-    title: 'Trading overlays',
-    body: 'Position entry, PnL, liquidation and open-order lines with click-to-cancel and drag-to-modify.'
+    title: 'Pluggable workspaces & storage',
+    body: 'Persist per-symbol drawings, indicator templates and layouts to localStorage, memory, disabled (stateless embeds), or your own backend storage adapter.'
   }
 ] as const
 
@@ -61,9 +61,10 @@ export function LandingPage () {
           </a>
           <nav className="hdr-nav" aria-label="Primary">
             <a href="/supercharts.html">Supercharts</a>
-            <a href="#chart-section">Live demo</a>
+            <a href="/widget-builder.html">Widget Builder</a>
             <a href="#features">Features</a>
             <a href="#quickstart">Quickstart</a>
+            <a href="/llms.txt">llms.txt</a>
           </nav>
           <div className="hdr-right">
             <span className="license-pill">Apache-2.0</span>
@@ -76,17 +77,17 @@ export function LandingPage () {
         <section className="hero">
           <div className="wrap hero-in">
             <div className="hero-copy">
-              <p className="hero-eyebrow">Open source<br />charting software</p>
-              <h1>An open-source charting library for cryptocurrency markets.</h1>
+              <p className="hero-eyebrow">Open source<br />charting library</p>
+              <h1>An open-source TradingView alternative for crypto &amp; financial markets.</h1>
               <p className="hero-sub">
-                80 indicators, 59 drawing tools, undo/redo, chart types from Heikin Ashi to
-                Renko, and Hyperliquid + Binance datafeeds built in.
+                188 indicators, 97 drawing tools, 9 built-in live exchanges, Bar Replay,
+                SSR-safe React &amp; Web Component embeds, and TradingView/UDF migration adapters.
               </p>
               <div className="hero-btns">
                 <a className="btn btn-khaki" href="/supercharts.html">Open Supercharts</a>
-                <a className="btn btn-plum" href="#quickstart">
+                <a className="btn btn-plum" href="/widget-builder.html">
                   <span className="icon" />
-                  Run it locally
+                  Widget Builder
                 </a>
               </div>
             </div>
@@ -118,7 +119,7 @@ export function LandingPage () {
             {STATS.map(s => (
               <article key={s.label} className={`stat ${s.variant} cut-diag`}>
                 <p className="stat-num">{s.num}</p>
-                <h3 className="stat-label">{s.label}</h3>
+                <h2 className="stat-label">{s.label}</h2>
               </article>
             ))}
           </div>
@@ -150,10 +151,10 @@ export function LandingPage () {
             <h2>What ships today</h2>
             <div className="feature-grid">
               {FEATURES.map(feature => (
-                <div key={feature.title} className="card cut">
+                <article key={feature.title} className="card cut">
                   <h3>{feature.title}</h3>
                   <p>{feature.body}</p>
-                </div>
+                </article>
               ))}
             </div>
           </div>
@@ -162,22 +163,37 @@ export function LandingPage () {
         <section id="quickstart" className="section qs">
           <div className="wrap qs-in">
             <div className="qs-copy">
-              <h2>Run it locally</h2>
+              <h2>Embed in 5 lines</h2>
               <p className="section-sub">
-                The demo imports the library straight from <code>src/</code>, so every edit you make
-                hot-reloads on the page. Run the test suite with <code>npm test</code> and the production
-                build with <code>npm run build</code>.
+                Install <code>hypecharts</code> with zero runtime dependencies. Use{' '}
+                <code>hypecharts/react</code> for SSR-safe React/Next.js apps,{' '}
+                <code>&lt;hype-chart&gt;</code> for vanilla HTML, or point your coding agent at{' '}
+                <a href="/llms.txt"><code>/llms.txt</code></a> and{' '}
+                <a href="/llms-full.txt"><code>/llms-full.txt</code></a> for the full typed API.
               </p>
-              <a className="btn btn-khaki" href="https://github.com/charlitocrc/hypecharts" target="_blank" rel="noreferrer">
-                <span className="icon" />
-                View source
-              </a>
+              <div className="hero-btns">
+                <a className="btn btn-khaki" href="https://github.com/charlitocrc/hypecharts" target="_blank" rel="noopener noreferrer">
+                  <span className="icon" />
+                  View on GitHub
+                </a>
+                <a className="btn btn-plum" href="/llms-full.txt">
+                  Agent API Reference
+                </a>
+              </div>
             </div>
             <div className="qs-code cut-diag">
-              <pre><code>{`git clone <this-repo> hypecharts
-cd hypecharts
-npm install
-npm run demo        # → http://localhost:5180`}</code></pre>
+              <pre><code>{`npm install hypecharts
+
+import { HypeChart } from 'hypecharts/react'
+import 'hypecharts/styles.css'
+
+<HypeChart
+  exchange="binance"
+  symbol="BTCUSDT"
+  period="1h"
+  theme="dark"
+  style={{ height: 520 }}
+/>`}</code></pre>
             </div>
           </div>
         </section>
@@ -197,8 +213,12 @@ npm run demo        # → http://localhost:5180`}</code></pre>
           <p className="ftr-brand">HypeCharts</p>
           <nav aria-label="Footer">
             <a href="/supercharts.html">Supercharts</a>
+            <a href="/widget-builder.html">Widget Builder</a>
+            <a href="/embed.html">Embed</a>
             <a href="#features">Features</a>
             <a href="#quickstart">Quickstart</a>
+            <a href="/llms.txt">llms.txt</a>
+            <a href="/llms-full.txt">llms-full.txt</a>
           </nav>
           <p className="ftr-end">HypeCharts.</p>
         </div>
