@@ -16,4 +16,5 @@ export { DydxDatafeed, toDydxResolution, toDydxMarket, parseDydxCandle, parseDyd
 export { LighterDatafeed, toLighterResolution, parseLighterMarkets, parseLighterCandles, LIGHTER_EXCHANGE, LIGHTER_INTERVAL_PERIODS, type LighterMarketMeta } from './lighter'
 export { createCompositeDatafeed, type CompositeDatafeed, type CompositeRoute } from './composite'
 export { createAggregatingDatafeed, type AggregatingDatafeed, type AggregatingDatafeedOptions } from './aggregate'
+export { createStaticDatafeed, createExchangeDatafeed, type StaticDatafeed, type StaticDatafeedOptions } from './static'
 export { SECOND_PERIOD, isSecondPeriod, secondBucket, TradeBarBuilder, barsFromTrades, type TradeTick } from './tradeBars'

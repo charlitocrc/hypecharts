@@ -7,12 +7,13 @@ import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
 import { parseSymbolName } from './symbolSelect'
 import { parsePeriodText } from './aggregate'
+import { createExchangeDatafeed, createStaticDatafeed } from './datafeeds/static'
 
 const DEFAULT_PERIOD: Period = { multiplier: 15, timespan: 'minute', text: '15m' }
-const normalizeSymbol = (symbol: SymbolInfo | string): SymbolInfo =>
-  typeof symbol === 'string' ? parseSymbolName(symbol) : symbol
-const normalizePeriod = (period: Period | string): Period =>
-  typeof period === 'string' ? (parsePeriodText(period) ?? DEFAULT_PERIOD) : period
+const normalizeSymbol = (symbol?: SymbolInfo | string): SymbolInfo =>
+  !symbol ? { ticker: 'CHART' } : typeof symbol === 'string' ? parseSymbolName(symbol) : symbol
+const normalizePeriod = (period?: Period | string): Period =>
+  !period ? DEFAULT_PERIOD : typeof period === 'string' ? (parsePeriodText(period) ?? DEFAULT_PERIOD) : period
 
 const DEFAULT_PERIODS: Period[] = [
   { multiplier: 1, timespan: 'minute', text: '1m' }, { multiplier: 5, timespan: 'minute', text: '5m' },
@@ -46,6 +47,11 @@ export default class KLineChartPro implements ChartPro {
         ? `Chart container '${options.container}' was not found. Create it before constructing the chart.`
         : 'Chart container must be an existing element or its ID')
     }
+    const resolvedDatafeed = options.datafeed
+      ?? (options.data ? createStaticDatafeed(options.data) : options.exchange ? createExchangeDatafeed(options.exchange) : null)
+    if (!resolvedDatafeed) {
+      throw new Error('HypeChart requires one of `datafeed`, `data`, or `exchange` in options.')
+    }
     this._container.classList.add('klinecharts-pro')
     const initialTheme = options.theme ?? 'dark'
     applyThemeCssVars(this._container, resolveTheme(initialTheme))
@@ -58,7 +64,7 @@ export default class KLineChartPro implements ChartPro {
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
         timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
         subIndicators={options.subIndicators ?? ['VOL']} onSymbolResolveError={options.onSymbolResolveError}
-        reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={options.datafeed}
+        reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={resolvedDatafeed}
         onThemeChange={name => {
           for (const l of [...this._themeListeners]) {
             if (this._disposing) break

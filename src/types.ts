@@ -51,11 +51,16 @@ export interface ChartDiagnostic {
   readonly requestedPeriod?: Period; readonly scope?: 'main' | 'paging' | 'indicator' | 'compare' | 'profile'
 }
 
+export type BuiltinExchange =
+  | 'binance' | 'hyperliquid' | 'bybit' | 'okx' | 'coinbase'
+  | 'kraken' | 'kucoin' | 'dydx' | 'lighter'
+
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; symbol: SymbolInfo | string; period: Period | string; periods?: Period[]
+  drawingBarVisible?: boolean; symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
-  datafeed: Datafeed; onSymbolResolveError?: (error: SymbolResolveError) => void
+  datafeed?: Datafeed; data?: KLineData[]; exchange?: BuiltinExchange
+  onSymbolResolveError?: (error: SymbolResolveError) => void
   onDiagnostic?: (diagnostic: ChartDiagnostic) => void
 }
 

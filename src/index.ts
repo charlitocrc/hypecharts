@@ -24,7 +24,7 @@ export type { BaseTheme, ThemeColors, ThemeDefinition, RegisteredTheme } from '.
 export type { ReplayState, ReplaySpeed, ReplayStatus } from './replay'
 export type { ChartSyncGroup, ChartSyncGroupOptions, ChartGrid, ChartGridOptions, ChartGridSizes } from './multiChart'
 export type {
-  Datafeed, SymbolInfo, Period, DatafeedSubscribeCallback,
+  Datafeed, BuiltinExchange, SymbolInfo, Period, DatafeedSubscribeCallback,
   ChartProOptions, ChartProOptions as HypeChartOptions,
   ChartPro, ChartPro as HypeChartInstance,
   ChartSelection,

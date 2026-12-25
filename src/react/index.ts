@@ -31,11 +31,11 @@ export interface HypeChartRef {
   getChart: () => Nullable<Chart>
 }
 
-const symbolKey = (s: SymbolInfo | string): string =>
-  typeof s === 'string' ? s : `${s.exchange ?? ''}:${s.ticker}`
+const symbolKey = (s?: SymbolInfo | string): string =>
+  !s ? '' : typeof s === 'string' ? s : `${s.exchange ?? ''}:${s.ticker}`
 
-const periodKey = (p: Period | string): string =>
-  typeof p === 'string' ? p : `${p.multiplier}:${p.timespan}:${p.text}`
+const periodKey = (p?: Period | string): string =>
+  !p ? '' : typeof p === 'string' ? p : `${p.multiplier}:${p.timespan}:${p.text}`
 
 const themeKey = (t?: string | ThemeDefinition): string =>
   typeof t === 'string' ? t : t ? JSON.stringify(t) : ''
@@ -90,6 +90,8 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         symbol: props.symbol,
         period: props.period,
         datafeed: props.datafeed,
+        data: props.data,
+        exchange: props.exchange,
         theme: props.theme,
         styles: props.styles,
         locale: props.locale,
@@ -132,9 +134,9 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       cancelled = true
       cleanup?.()
     }
-    // Mount once per datafeed instance; other props sync reactively below.
+    // Mount once per data source; other props sync reactively below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.datafeed])
+  }, [props.datafeed, props.data, props.exchange])
 
   useEffect(() => {
     const chart = instanceRef.current
@@ -144,7 +146,13 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     if (nextSym !== initialSymbolKey.current || nextPer !== initialPeriodKey.current) {
       initialSymbolKey.current = nextSym
       initialPeriodKey.current = nextPer
-      void chart.setSelection({ symbol: props.symbol, period: props.period }).catch(() => {})
+      if (props.symbol !== undefined && props.period !== undefined) {
+        void chart.setSelection({ symbol: props.symbol, period: props.period }).catch(() => {})
+      } else if (props.symbol !== undefined) {
+        void chart.setSelection({ symbol: props.symbol }).catch(() => {})
+      } else if (props.period !== undefined) {
+        void chart.setSelection({ period: props.period }).catch(() => {})
+      }
     }
   }, [props.symbol, props.period])
 
