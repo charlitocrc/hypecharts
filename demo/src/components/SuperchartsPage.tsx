@@ -99,6 +99,7 @@ export function SuperchartsPage () {
     text: 'Connecting…',
     kind: 'live'
   })
+  const [browserOnline, setBrowserOnline] = useState<boolean>(() => typeof navigator === 'undefined' ? true : navigator.onLine)
 
   const liveVenuesRef = useRef(new Set<string>())
   const activePaneRef = useRef(activePane)
@@ -142,6 +143,17 @@ export function SuperchartsPage () {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange', onFs)
     return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  useEffect(() => {
+    const onOnline = () => setBrowserOnline(true)
+    const onOffline = () => setBrowserOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
   }, [])
 
   // Close layout popover on outside click
@@ -412,7 +424,9 @@ export function SuperchartsPage () {
 
     const restoringCharts = grid.charts.slice()
     await Promise.all(restoringCharts.map(async (chart, index) => {
-      if (states[index]) await chart.applyWorkspace(states[index]!)
+      if (states[index]) {
+        try { await chart.applyWorkspace(states[index]!) } catch (err) { console.warn('workspace restore skipped:', err) }
+      }
     }))
     if (epoch !== mountEpochRef.current) return
     grid.syncGroup?.setOptions({
@@ -444,7 +458,7 @@ export function SuperchartsPage () {
       liveVenuesRef.current = new Set(feed.venues)
       setLiveVenues(feed.venues)
       setStatus({
-        text: feed.venues.length ? `LIVE · ${feed.venues.length} ${feed.venues.length === 1 ? 'VENUE' : 'VENUES'}` : 'SIMULATED',
+        text: feed.venues.length ? 'Online' : 'Offline',
         kind: feed.venues.length > 0 ? 'live' : 'simulated'
       })
 
@@ -456,9 +470,7 @@ export function SuperchartsPage () {
         setStatus(prev => prev.kind === 'error'
           ? prev
           : {
-            text: finalStatus.venues.length
-              ? `LIVE · ${finalStatus.venues.length} ${finalStatus.venues.length === 1 ? 'VENUE' : 'VENUES'}`
-              : 'SIMULATED',
+            text: finalStatus.venues.length ? 'Online' : 'Offline',
             kind: finalStatus.venues.length > 0 ? 'live' : 'simulated'
           })
       })
@@ -543,7 +555,7 @@ export function SuperchartsPage () {
         setTimeout(() => {
           setStatus(prev => prev.kind === 'error'
             ? {
-              text: liveVenuesRef.current.size ? `LIVE · ${liveVenuesRef.current.size} ${liveVenuesRef.current.size === 1 ? 'VENUE' : 'VENUES'}` : 'SIMULATED',
+              text: liveVenuesRef.current.size ? 'Online' : 'Offline',
               kind: liveVenuesRef.current.size > 0 ? 'live' : 'simulated'
             }
             : prev)
@@ -947,10 +959,23 @@ export function SuperchartsPage () {
 
           <span className="sc-sep-sm" aria-hidden="true" />
 
-          <span className={`sc-status-inline ${status.kind}`} aria-live="polite">
-            <span className="sc-status-dot" aria-hidden="true" />
-            <span>{status.text}</span>
-          </span>
+          {(() => {
+            const isOnline = browserOnline && status.kind === 'live'
+            const label = !browserOnline ? 'Offline' : status.text
+            const title = isOnline && liveVenues.length
+              ? `Online · ${liveVenues.length} ${liveVenues.length === 1 ? 'exchange' : 'exchanges'} connected`
+              : label
+            return (
+              <span className={`sc-status-inline ${isOnline ? 'live' : 'error'}`} title={title} aria-live="polite">
+                <svg className="sc-status-wifi" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2.2 6.4a8.2 8.2 0 0 1 11.6 0M4.5 9a5 5 0 0 1 7 0M6.8 11.5a1.8 1.8 0 0 1 2.4 0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  <circle cx="8" cy="13.4" r="1" fill="currentColor" />
+                  {!isOnline && <line x1="2.5" y1="2.5" x2="13.5" y2="13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />}
+                </svg>
+                <span>{label}</span>
+              </span>
+            )
+          })()}
 
           <span className="sc-sep-sm" aria-hidden="true" />
 

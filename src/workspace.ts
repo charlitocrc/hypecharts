@@ -22,7 +22,7 @@ export function toChartWorkspace (value: unknown): ChartWorkspaceState | null {
     !['second', 'minute', 'hour', 'day', 'week', 'month', 'year'].includes(x.period.timespan) ||
     typeof x.period.text !== 'string' || !x.period.text.length || x.period.text.length > 16 ||
     !Array.isArray(x.drawings) || x.drawings.length > 2000 || typeof x.settings !== 'object' || !x.settings ||
-    !['light', 'dark'].includes(x.theme) || typeof x.locale !== 'string') return null
+    typeof x.theme !== 'string' || !x.theme.trim() || x.theme.length > 64 || typeof x.locale !== 'string') return null
   if (x.settings.customIntervals !== undefined && (!Array.isArray(x.settings.customIntervals) || x.settings.customIntervals.some(t => typeof t !== 'string' || t.length > 16))) return null
   if (x.settings.chartType !== undefined && ![...Object.values(CandleType), ...SYNTHETIC_CHART_TYPES].includes(x.settings.chartType as any)) return null
   if (x.settings.timezone !== undefined) {

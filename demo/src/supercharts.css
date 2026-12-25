@@ -797,15 +797,11 @@ body.sc-body[data-theme='light'] .sc-pane-badge { color: var(--brick); border-co
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.sc-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
-.sc-status-inline.live { color: var(--khaki); }
-.sc-status-inline.live .sc-status-dot { background: var(--khaki); box-shadow: 0 0 6px color-mix(in srgb, var(--khaki) 70%, transparent); }
+.sc-status-wifi { width: 13px; height: 13px; flex-shrink: 0; }
+.sc-status-inline.live { color: var(--up); }
 body.sc-body[data-theme='light'] .sc-status-inline.live { color: var(--up); }
-body.sc-body[data-theme='light'] .sc-status-inline.live .sc-status-dot { background: var(--up); }
 .sc-status-inline.simulated,
 .sc-status-inline.error { color: var(--down); }
-.sc-status-inline.simulated .sc-status-dot,
-.sc-status-inline.error .sc-status-dot { background: var(--brick); }
 
 .sc-help-btn {
   width: 18px;
