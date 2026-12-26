@@ -6,6 +6,8 @@ import { createSuperchartsFeed } from '../datafeed'
 import { openWorkspaceModal } from './WorkspaceModalHost'
 import { SymbolSearchModal } from './SymbolSearchModal'
 import { WatchlistPanel } from './WatchlistPanel'
+import { PineEditorPanel } from './PineEditorPanel'
+import { decodePineShare } from './pine-ide/catalog'
 import { useWatchlistPrices } from './useWatchlistPrices'
 import {
   DEFAULT_WATCHLIST,
@@ -93,6 +95,13 @@ export function SuperchartsPage () {
   const [recents, setRecents] = useState<WatchlistItem[]>(() => readRecents())
   const [searchModal, setSearchModal] = useState<{ open: boolean, mode: 'switch' | 'add-watchlist', initialQuery?: string }>({ open: false, mode: 'switch' })
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const initialSharedPine = useMemo(() => {
+    if (typeof window === 'undefined') return null
+    const m = window.location.hash.match(/pine=([A-Za-z0-9_-]+)/)
+    return m ? decodePineShare(m[1]) : null
+  }, [])
+  const [pineEditorOpen, setPineEditorOpen] = useState(() => Boolean(initialSharedPine))
+  const [pineDock, setPineDock] = useState<'bottom' | 'right'>('bottom')
   const [activeRange, setActiveRange] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [status, setStatus] = useState<{ text: string, kind: 'live' | 'simulated' | 'error' }>({
@@ -905,8 +914,17 @@ export function SuperchartsPage () {
 
       {/* Main Workspace: Full-Width Chart Stage + Collapsible Watchlist */}
       <div className="sc-body-main">
-        <main className="sc-stage" aria-label="Supercharts workspace">
+        <main className={`sc-stage${pineEditorOpen && pineDock === 'right' ? ' sc-stage-row' : ''}`} aria-label="Supercharts workspace">
           <div id="sc-chart" ref={containerRef} className="sc-chart" />
+          {pineEditorOpen && (
+            <PineEditorPanel
+              getActiveChart={() => chartsRef.current[activePaneRef.current] ?? chartsRef.current[0]}
+              dock={pineDock}
+              onToggleDock={() => setPineDock(d => d === 'bottom' ? 'right' : 'bottom')}
+              onClose={() => setPineEditorOpen(false)}
+              initialSharedCode={initialSharedPine}
+            />
+          )}
         </main>
 
         {watchlistOpen && (
@@ -941,6 +959,15 @@ export function SuperchartsPage () {
               </button>
             ))}
           </div>
+          <span className="sc-sep-sm" aria-hidden="true" />
+          <button
+            type="button"
+            className={`sc-range-btn sc-pine-toggle${pineEditorOpen ? ' active' : ''}`}
+            onClick={() => setPineEditorOpen(v => !v)}
+            title="Toggle Pine Editor & Strategy Tester"
+          >
+            Pine Editor
+          </button>
         </div>
 
         <div className="sc-footer-right">

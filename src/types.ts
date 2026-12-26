@@ -331,6 +331,7 @@ export interface ChartPro {
   timestampToX (timestamp: number): number | null
   xToTimestamp (x: number): number | null
   addIndicator (name: string, options?: AddIndicatorOptions): string | null
+  addPineScript (source: string, options?: import('./pine').PineTemplateOptions & AddIndicatorOptions): { id: string | null; name: string; compiled: import('./pine').CompiledPineScript }
   removeIndicator (idOrName: string): boolean
   getIndicators (): ChartIndicatorInfo[]
   setChartType (type: ChartType): void

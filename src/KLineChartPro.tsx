@@ -15,6 +15,7 @@ import { MarksAndShapesController, type ChartMark, type ChartShapeOptions, type 
 import { CustomSeriesController, type ChartSeriesHandle, type ChartSeriesOptions } from './series'
 import { ChartPluginManager, type ChartContextMenuProvider, type ChartPlugin } from './plugins'
 import { registerCatalogTemplates } from './catalog'
+import { registerPineIndicator, type CompiledPineScript, type PineTemplateOptions } from './pine'
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
@@ -502,6 +503,17 @@ export default class KLineChartPro implements ChartPro {
   }
   addIndicator (name: string, options?: AddIndicatorOptions): string | null {
     return this._disposing ? null : (this._chartApi?.addIndicator?.(name, options) ?? null)
+  }
+  addPineScript (
+    source: string,
+    options?: PineTemplateOptions & AddIndicatorOptions
+  ): { id: string | null; name: string; compiled: CompiledPineScript } {
+    const { name, compiled } = registerPineIndicator(source, options)
+    const pane = options?.pane ?? (compiled.meta.overlay ? 'main' : 'sub')
+    const id = this._disposing
+      ? null
+      : (this._chartApi?.addIndicator?.(name, { ...options, pane }) ?? null)
+    return { id, name, compiled }
   }
   removeIndicator (idOrName: string): boolean {
     return this._disposing ? false : (this._chartApi?.removeIndicator?.(idOrName) ?? false)

@@ -52,6 +52,20 @@ export { TRADING_GROUP_ID, TradingOverlayController, formatOrderBadge, formatPos
 export { MARKS_GROUP_ID, SHAPES_GROUP_ID, MarksAndShapesController } from './marks'
 export { SESSION_GROUP_ID, computeSessionOverlay, isExtendedHoursBar, type ChartSessionsConfig, type ChartSessionWindow, type ComputedSessionOverlay } from './sessions'
 export { STUDY_SOURCE_PREFIX, isStudySource, formatStudySource, parseStudySource, buildStudySourceBars, listAvailableStudySources, type ParsedStudySource, type StudySourceOption } from './indicator/studySource'
+export {
+  lexPine, parsePine, compilePineScript, executePineScript,
+  createPineIndicatorTemplate, registerPineIndicator, PineError,
+  PineStrategyBroker, PineDrawingStore, PineCollectionStore, PineLiveSession, parsePineTimeframe, extractPineSymbols
+} from './pine'
+export type {
+  PinePhase, SourceLoc, CompiledPineScript, PineScriptMeta, PineStrategyConfig, PineInputDef, PineInputType,
+  PineObject, PineEnumValue, PineLocalSymbols, PineLogEntry,
+  PinePlotOutput, PinePlotStyle, PineHlineOutput, PineHlineStyle, PineFillOutput,
+  PineBgColorOutput, PinePlotShapeOutput, PineShapeLocation, PineAlertConditionOutput,
+  PineLineObject, PineBoxObject, PineLabelObject, PineTableCell, PineTableObject,
+  PineStrategyTrade, PineStrategyMarker, PineStrategyMetrics, PineStrategyReport,
+  PineDiagnostic, PineRunOptions, PineExecutionResult, PineTemplateOptions
+} from './pine'
 export type { ChartOrder, ChartPosition, OrderMoveEvent, OrderCancelEvent, PositionCloseEvent, PositionReverseEvent, BeforeOrderMoveHook } from './trading'
 export type { ChartMark, ChartShapePoint, ChartShapeOptions, ChartShapeRecord } from './marks'
 export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent, ChartPointerEvent, ChartBarUpdateEvent, ChartHistoryLoadedEvent, ChartIndicatorChangeEvent } from './events'

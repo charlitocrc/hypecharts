@@ -82,7 +82,7 @@ export type ChartProComponentApi = Omit<
   | 'setData' | 'updateBar'
   | 'use' | 'removePlugin' | 'getPlugins' | 'registerShortcut'
   | 'getVisibleRange' | 'setVisibleRange' | 'zoom' | 'resetViewport' | 'scrollToRealTime'
-  | 'priceToY' | 'yToPrice' | 'timestampToX' | 'xToTimestamp'
+  | 'priceToY' | 'yToPrice' | 'timestampToX' | 'xToTimestamp' | 'addPineScript'
 > & {
   applyDirectData (bars: KLineData[]): void
   pushDirectBar (bar: KLineData): void
