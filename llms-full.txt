@@ -1,0 +1,360 @@
+# HypeCharts — Complete LLM Technical Reference
+
+This document is an exact, self-contained specification of the HypeCharts public API and customization system for LLMs and coding agents. Do not invent methods outside this reference.
+
+---
+
+## 0. Critical Invariants & Rules
+
+1. **Browser DOM required**: `hypecharts` accesses DOM APIs at runtime. In SSR frameworks (Next.js, Remix, Nuxt), either use `hypecharts/react` (which dynamically imports the chart inside `useEffect`) or dynamically `import('hypecharts')` on the client.
+2. **Stylesheet + nonzero height**: Always import `'hypecharts/styles.css'` and ensure the container element exists with a nonzero CSS height before calling `new HypeChart(...)`.
+3. **Data source requirement**: `ChartProOptions` requires at least one of `datafeed`, `data: KLineData[]`, or `exchange: BuiltinExchange`.
+4. **Always dispose**: Call `chart.dispose()` on unmount to clean up DOM nodes, ResizeObservers, plugins, shortcuts, and datafeed subscriptions.
+5. **Host-owned overlays are isolated**: `setOrders`, `setPositions` (`TRADING_GROUP_ID`), `setAlerts` (`ALERTS_GROUP_ID`), `setMarks` (`MARKS_GROUP_ID`), and `createShape` (`SHAPES_GROUP_ID`) are strictly isolated from user drawing persistence, Object Tree, and undo/redo.
+6. **Timelines in milliseconds**: All `timestamp` values (`KLineData.timestamp`, `ChartSeriesPoint.timestamp`, `ChartMark.timestamp`, `scrollToTimestamp`, `setVisibleRange`) are Unix timestamps in **milliseconds**.
+
+---
+
+## 1. Construction & Options (`ChartProOptions`)
+
+```ts
+import { HypeChart } from 'hypecharts' // alias of KLineChartPro
+import 'hypecharts/styles.css'
+
+interface ChartProOptions {
+  container: string | HTMLElement
+  // Data source (provide at least one)
+  datafeed?: Datafeed
+  data?: KLineData[]
+  exchange?: 'binance' | 'hyperliquid' | 'bybit' | 'okx' | 'coinbase' | 'kraken' | 'kucoin' | 'dydx' | 'lighter'
+
+  // Selection & intervals
+  symbol?: SymbolInfo | string        // e.g. 'BTCUSDT' or 'HYPERLIQUID:BTC'
+  period?: Period | string            // e.g. '1m' | '5m' | '15m' | '1h' | '4h' | '1d'
+  periods?: Period[]
+  quickPeriods?: string[]
+  allowSecondCandles?: boolean
+
+  // Appearance & localization
+  theme?: string | ThemeDefinition    // built-ins: 'dark' | 'black' | 'graphite' | 'matrix' | 'light'
+  styles?: DeepPartial<Styles>
+  locale?: string                     // default 'en-US'
+  timezone?: string                   // default 'Etc/UTC'
+  priceAxisPosition?: 'left' | 'right'
+  watermark?: boolean | string | ChartWatermarkConfig
+  sessions?: ChartSessionsConfig
+
+  // Initial indicators
+  mainIndicators?: string[]           // default ['MA']
+  subIndicators?: string[]            // default ['VOL']
+
+  // Customization & extensibility
+  drawingBarVisible?: boolean
+  features?: ChartFeatures
+  headerButtons?: ChartHeaderButton[]
+  slots?: ChartSlots
+  catalog?: ChartCatalogConfig
+  shortcuts?: ChartShortcutsConfig
+  plugins?: ChartPlugin[]
+  formatters?: ChartCustomFormatters
+  onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
+  quickTrade?: QuickTradeOptions
+  beforeOrderMove?: BeforeOrderMoveHook
+
+  // Persistence
+  storage?: 'localStorage' | 'memory' | false | ChartStorageAdapter
+  storageKeyPrefix?: string
+
+  // Diagnostics & errors
+  onSymbolResolveError?: (error: SymbolResolveError) => void
+  onDiagnostic?: (diagnostic: ChartDiagnostic) => void
+}
+```
+
+---
+
+## 2. Full `ChartPro` Method Reference
+
+```ts
+interface ChartPro {
+  // Lifecycle & state
+  dispose(): void
+  getChart(): Nullable<Chart>
+  getSelection(): ChartSelection | null
+  setSelection(request: ChartSelectionRequest, options?: ChartSelectionOptions): Promise<ChartSelection>
+  getWorkspace(): ChartWorkspaceState
+  applyWorkspace(state: ChartWorkspaceState): Promise<void>
+
+  // Events
+  on<K extends ChartEventName>(event: K, listener: ChartEventListener<K>): () => void
+  subscribeSelectionChange(listener: (selection: ChartSelection) => void): () => void
+  subscribeThemeChange(listener: (theme: string) => void): () => void
+  subscribeDrawingsChange(listener: (drawings: StoredDrawing[]) => void): () => void
+  subscribeDispose(listener: () => void): () => void
+
+  // Plugins & shortcuts
+  use(plugin: ChartPlugin): () => void
+  removePlugin(id: string): boolean
+  getPlugins(): string[]
+  registerShortcut(shortcut: ChartCustomShortcut): () => void
+
+  // UI chrome & features
+  setFeatures(features: Partial<ChartFeatures>): void
+  getFeatures(): ChartFeatures
+  addHeaderButton(button: ChartHeaderButton): () => void
+  removeHeaderButton(id: string): void
+  setWatermark(watermark?: ChartWatermarkOptions): void
+  setSessions(sessions?: ChartSessionsConfig): void
+  setPriceAxisPosition(position: 'left' | 'right'): void
+  getPriceAxisPosition(): 'left' | 'right'
+  setQuickTrade(options?: QuickTradeOptions | null): void
+  updateQuickTradeQuote(quote: QuickTradeQuote): void
+
+  // Theme, styles, locale, timezone, symbol, period, chart type
+  setTheme(theme: string | ThemeDefinition): void
+  getTheme(): string
+  setStyles(styles: DeepPartial<Styles>): void
+  getStyles(): Styles
+  setLocale(locale: string): void
+  getLocale(): string
+  setTimezone(timezone: string): void
+  getTimezone(): string
+  setSymbol(symbol: SymbolInfo | string): void
+  getSymbol(): SymbolInfo
+  resolvedSymbol(): SymbolInfo
+  setPeriod(period: Period | string): void
+  getPeriod(): Period
+  setChartType(type: ChartType): void
+  getChartType(): ChartType
+
+  // Direct data & auxiliary series
+  setData(bars: KLineData[]): void
+  updateBar(bar: KLineData): void
+  addSeries(options: ChartSeriesOptions): ChartSeriesHandle | null
+  removeSeries(id: string): boolean
+  getSeries(): string[]
+
+  // Indicators & user drawings
+  addIndicator(name: string, options?: AddIndicatorOptions): string | null
+  removeIndicator(idOrName: string): boolean
+  getIndicators(): ChartIndicatorInfo[]
+  getDrawings(): StoredDrawing[]
+  setDrawings(drawings: StoredDrawing[]): void
+
+  // Host-owned trading, alerts, marks, shapes
+  setOrders(orders: ChartOrder[]): void
+  getOrders(): ChartOrder[]
+  setPositions(positions: ChartPosition[]): void
+  getPositions(): ChartPosition[]
+  clearTrading(): void
+  setAlerts(alerts: ChartAlert[]): void
+  getAlerts(): ChartAlert[]
+  clearAlerts(): void
+  setMarks(marks: ChartMark[]): void
+  getMarks(): ChartMark[]
+  clearMarks(): void
+  createShape(name: string, options: ChartShapeOptions): string | null
+  updateShape(id: string, patch: Partial<Omit<ChartShapeOptions, 'id' | 'paneId'>>): boolean
+  getShapes(): ChartShapeRecord[]
+  removeShape(id: string): void
+  clearShapes(): void
+
+  // Viewport, coordinates, replay, screenshot
+  getVisibleRange(): ChartVisibleRangeEvent | null
+  setVisibleRange(range: ChartVisibleRangeInput): void
+  zoom(scale: number, coordinate?: { x: number; y: number }): void
+  resetViewport(): void
+  scrollToRealTime(): void
+  scrollToTimestamp(timestamp: number): Promise<void>
+  priceToY(price: number, paneId?: string): number | null
+  yToPrice(y: number, paneId?: string): number | null
+  timestampToX(timestamp: number): number | null
+  xToTimestamp(x: number): number | null
+  startReplay(timestamp?: number): boolean
+  stopReplay(): void
+  getReplayState(): ReplayState
+  captureScreenshot(options?: ScreenshotOptions): string | null
+}
+```
+
+---
+
+## 3. Event Map (`ChartEventMap`)
+
+```ts
+interface ChartEventMap {
+  selection: ChartSelection
+  theme: string
+  drawings: StoredDrawing[]
+  crosshair: { timestamp?: number; price?: number; dataIndex?: number; bar?: KLineData }
+  visibleRange: { from: number; to: number; fromTimestamp?: number; toTimestamp?: number }
+  click: { x: number; y: number; price?: number; timestamp?: number; dataIndex?: number; bar?: KLineData; paneId: string }
+  doubleClick: { x: number; y: number; price?: number; timestamp?: number; dataIndex?: number; bar?: KLineData; paneId: string }
+  barUpdate: { bar: KLineData; symbol: SymbolInfo; period: Period }
+  historyLoaded: { count: number; symbol: SymbolInfo; period: Period }
+  indicatorChange: { indicators: ChartIndicatorInfo[] }
+  chartTypeChange: ChartType
+  replay: ReplayState
+  orderMove: { order: ChartOrder; price: number }
+  orderCancel: { order: ChartOrder }
+  positionClose: { position: ChartPosition }
+  positionReverse: { position: ChartPosition }
+  alertMove: { alert: ChartAlert; price: number }
+  alertDelete: { alert: ChartAlert }
+  dispose: void
+}
+```
+
+---
+
+## 4. Customization Subsystems & Recipes
+
+### 4.1 Plugins (`ChartPlugin`)
+```ts
+interface ChartPlugin {
+  id: string
+  name?: string
+  setup(ctx: {
+    readonly chart: ChartPro
+    on: ChartPro['on']
+    addHeaderButton: ChartPro['addHeaderButton']
+    addContextMenuProvider: (fn: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void) => () => void
+    registerShortcut: ChartPro['registerShortcut']
+  }): void | (() => void)
+}
+```
+- Everything registered via `ctx` is automatically unsubscribed on `chart.removePlugin(id)` or `chart.dispose()`.
+
+### 4.2 DOM Slots (`ChartSlots`)
+```ts
+type ChartSlotRenderer<T = void> = (container: HTMLElement, context: T) => void | (() => void)
+interface ChartSlots {
+  headerLeft?: ChartSlotRenderer<ChartPro>
+  headerRight?: ChartSlotRenderer<ChartPro>
+  emptyState?: ChartSlotRenderer<{ selection: ChartSelection | null; error: boolean; retry: () => void }>
+  loadingState?: ChartSlotRenderer<ChartSelection | null>
+}
+```
+
+### 4.3 Catalog Curation (`ChartCatalogConfig`)
+```ts
+interface ChartCatalogConfig {
+  indicators?: {
+    include?: string[]
+    exclude?: string[]
+    custom?: Array<{
+      name: string
+      title?: string
+      category?: IndicatorCategory
+      placements?: Array<'main' | 'sub'>
+      keywords?: string[]
+      template?: IndicatorTemplate // auto-registered with KLineChart core
+    }>
+  }
+  drawings?: {
+    include?: string[]
+    exclude?: string[]
+    custom?: Array<{
+      name: string
+      title?: string
+      group?: 'singleLine' | 'moreLine' | 'polygon' | 'fibonacci' | 'wave' | 'forecast' | 'annotation' | 'brush'
+      template?: OverlayTemplate // auto-registered with KLineChart core
+    }>
+  }
+}
+```
+
+### 4.4 Keyboard Shortcuts (`ChartShortcutsConfig`)
+```ts
+type ShortcutAction =
+  | 'escape' | 'delete' | 'undo' | 'redo' | 'search' | 'copy' | 'paste'
+  | 'fullscreen' | 'reset' | 'scrollLeft' | 'scrollRight' | 'zoomIn' | 'zoomOut' | 'periodInput'
+  | 'drawHorizontalLine' | 'drawHorizontalRay' | 'drawTrendLine' | 'drawFib'
+  | 'drawVerticalLine' | 'drawCrossLine' | 'drawRect'
+
+type ChartShortcutsConfig = boolean | {
+  enabled?: boolean
+  scope?: 'document' | 'container'
+  bindings?: Partial<Record<ShortcutAction, string | false>>
+  custom?: Array<{ id?: string; combo: string; when?: () => boolean; handler: (e: KeyboardEvent) => void | boolean }>
+}
+```
+- Combo tokens: `Mod` (`Ctrl` or `Meta`), `Ctrl`, `Meta`/`Cmd`, `Alt`, `Shift`, plus key name (e.g. `'Mod+K'`, `'Alt+Shift+R'`, `'/'`, `'Escape'`).
+
+### 4.5 Auxiliary Series (`ChartSeriesOptions` / `ChartSeriesHandle`)
+```ts
+interface ChartSeriesOptions {
+  id?: string
+  name?: string
+  type?: 'line' | 'area' | 'histogram' | 'baseline' // default 'line'
+  pane?: 'main' | 'sub'                              // default 'sub'
+  paneId?: string
+  color?: string
+  upColor?: string
+  downColor?: string
+  baseValue?: number                                 // default 0
+  lineWidth?: number                                 // default 2
+  lineStyle?: 'solid' | 'dashed'
+  data?: Array<{ timestamp: number; value: number | null }>
+  pricePrecision?: number
+}
+interface ChartSeriesHandle {
+  readonly id: string
+  readonly paneId: string
+  setData(points: ChartSeriesPoint[]): void
+  update(point: ChartSeriesPoint): void
+  setOptions(options: Partial<Omit<ChartSeriesOptions, 'id' | 'pane' | 'paneId'>>): void
+  remove(): void
+}
+```
+
+### 4.6 Datafeed Middleware (`wrapDatafeed`)
+```ts
+import { wrapDatafeed } from 'hypecharts' // or 'hypecharts/datafeeds'
+
+const wrapped = wrapDatafeed(baseFeed, {
+  mapSymbol?: (s: SymbolInfo) => SymbolInfo,
+  mapPeriod?: (p: Period) => Period,
+  transformHistory?: (bars: KLineData[], ctx) => KLineData[] | Promise<KLineData[]>,
+  transformTick?: (bar: KLineData, ctx) => KLineData | null | undefined, // null drops tick
+  onError?: (error: unknown, operation: string) => void
+})
+```
+
+### 4.7 Trading, Alerts, Marks & Shapes
+- `ChartOrder`: `{ id, side: 'buy'|'sell', price, quantity?, type?: 'limit'|'stop'|'tp'|'sl', label?, color?, lineStyle?: 'solid'|'dashed'|'dotted', lineWidth?, badgeAlign?: 'left'|'right', tooltip?, editable?, cancellable? }`
+- `ChartPosition`: `{ id, side: 'long'|'short', entryPrice, quantity?, pnl?, liquidationPrice?, takeProfitPrice?, stopLossPrice?, label?, color?, badgeAlign?: 'left'|'right', closable?, reversible? }`
+- `BeforeOrderMoveHook`: `(evt: OrderMoveEvent) => boolean | number | void | Promise<boolean | number | void>` — return `false` to reject & snap back, `number` to override/snap price, `true`/`void` to accept.
+- `ChartAlert`: `{ id, price, label?, color?, condition?: 'above'|'below'|'cross', editable?, deletable?, active? }`
+- `ChartMark`: `{ id, timestamp, price, label?, color?, textColor?, shape?: 'circle'|'arrowUp'|'arrowDown'|'square'|'flag', size?, tooltip?, onClick? }`
+- `ChartShapeOptions`: `{ id?, points: Array<{ timestamp?, dataIndex?, value? }>, styles?, extendData?, lock?, visible?, paneId? }`
+
+### 4.8 Theme Tokens & Scoped Storage
+```ts
+interface ThemeDefinition {
+  label?: string
+  base?: 'dark' | 'light'
+  density?: 'compact' | 'comfortable'
+  typography?: { fontFamily?: string; monoFontFamily?: string; fontSize?: number }
+  radius?: { sm?: number | string; md?: number | string; lg?: number | string }
+  colors?: ThemeColors
+  styles?: DeepPartial<Styles>
+}
+```
+- `storageKeyPrefix`: namespaces persisted keys per chart instance via `createScopedStorage(option, prefix)`.
+
+### 4.9 Custom Legend Formatter (`formatters.formatLegend`)
+```ts
+formatters: {
+  formatDate?: (ts: number, type: 'xAxis' | 'crosshair' | 'tooltip') => string
+  formatBigNumber?: (value: string | number) => string
+  formatPrice?: (price: number) => string
+  formatLegend?: (ctx: { bar: KLineData; symbol: SymbolInfo; period: Period; theme: string; defaultItems: ChartLegendItem[] }) => ChartLegendItem[] | null | undefined
+}
+```
+
+### 4.10 React (`hypecharts/react`) & Web Component (`<hype-chart>`)
+- `<HypeChart>` accepts all `ChartProOptions` (minus `container`) plus reactive declarative props: `orders`, `positions`, `alerts`, `marks`, `chartType`, and event props `onReady`, `onSelectionChange`, `onThemeChange`, `onDrawingsChange`, `onCrosshair`, `onVisibleRange`, `onClick`, `onDoubleClick`, `onBarUpdate`, `onHistoryLoaded`, `onIndicatorChange`, `onChartTypeChange`, `onReplayChange`, `onOrderMove`, `onOrderCancel`, `onPositionClose`, `onPositionReverse`, `onAlertMove`, `onAlertDelete`.
+- `useHypeChart()` returns `{ ref, chart, ready, onReady }`.
+- `<hype-chart>` attributes: `exchange`, `symbol`, `period`, `theme`, `locale`, `timezone`, `watermark`, `price-axis-position`, `shortcuts`, `storage-prefix`, `main-indicators`, `sub-indicators`, plus feature boolean attributes (`header`, `drawing-bar`, `context-menu`, etc.).
+- `<hype-chart>` DOM CustomEvents: `hypechart:ready`, `hypechart:selection`, `hypechart:theme`, `hypechart:crosshair`, `hypechart:visible-range`, `hypechart:click`, `hypechart:order-move`, `hypechart:order-cancel`, `hypechart:alert-move`, `hypechart:alert-delete`, `hypechart:dispose`.

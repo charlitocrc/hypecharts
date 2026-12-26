@@ -6,6 +6,7 @@ import {
   INDICATOR_MENU_ITEMS, POPULAR_INDICATORS, searchIndicatorItems,
   type IndicatorCategory, type IndicatorMenuItem, type IndicatorPlacement
 } from './data'
+import { resolveIndicatorCatalog, type ChartCatalogFilter, type CustomIndicatorEntry } from '../../catalog'
 
 type CategoryFilter = 'favorites' | 'templates' | 'popular' | 'all' | IndicatorCategory
 interface CategoryOption { key: CategoryFilter; localeKey: string }
@@ -17,6 +18,7 @@ const itemsByName = new Map(INDICATOR_MENU_ITEMS.map(item => [item.name, item]))
 export interface IndicatorModalProps {
   locale: string; mainIndicators: string[]; subIndicators: Record<string, string>
   favorites: string[]; templates: StoredIndicatorTemplate[]
+  catalog?: ChartCatalogFilter<CustomIndicatorEntry>
   onToggleFavorite: (name: string) => void
   onAddTemplate: (template: StoredIndicatorTemplate, placement: IndicatorPlacement) => void
   onDeleteTemplate: (id: string) => void; onRenameTemplate: (id: string, name: string) => void
@@ -45,7 +47,17 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
     ...BASE_CATEGORIES
   ])
 
-  const labels = createMemo(() => new Map(INDICATOR_MENU_ITEMS.map(item => {
+  const catalog = createMemo(() => resolveIndicatorCatalog(INDICATOR_MENU_ITEMS, props.catalog))
+  const catalogItems = createMemo(() => catalog().items)
+  const catalogByName = createMemo(() => new Map(catalogItems().map(item => [item.name, item])))
+  const popularItems = createMemo(() => {
+    const allowed = catalogByName()
+    return POPULAR_INDICATORS.filter(i => allowed.has(i.name))
+  })
+
+  const labels = createMemo(() => new Map(catalogItems().map(item => {
+    const customTitle = catalog().customTitles.get(item.name)
+    if (customTitle) return [item.name, customTitle]
     const loc = t(item.name.toLowerCase())
     if (!loc.toLocaleLowerCase().startsWith(item.name.toLocaleLowerCase())) return [item.name, loc]
     const rest = loc.slice(item.name.length).trim()
@@ -60,20 +72,33 @@ const IndicatorModal: Component<IndicatorModalProps> = props => {
     item.placements.includes('sub') ? 'sub' : item.placements[0]
 
   const categoryCount = (c: CategoryFilter): number =>
-    c === 'favorites' ? props.favorites.length
+    c === 'favorites' ? props.favorites.filter(n => catalogByName().has(n)).length
     : c === 'templates' ? props.templates.length
-    : c === 'popular' ? POPULAR_INDICATORS.length
-    : c === 'all' ? INDICATOR_MENU_ITEMS.length
-    : INDICATOR_MENU_ITEMS.filter(i => i.category === c).length
+    : c === 'popular' ? popularItems().length
+    : c === 'all' ? catalogItems().length
+    : catalogItems().filter(i => i.category === c).length
 
   const visibleItems = createMemo(() => {
     const q = query().trim()
-    if (q) return searchIndicatorItems(q, labelFor)
+    if (q) {
+      const allowed = catalogByName()
+      const baseMatches = searchIndicatorItems(q, labelFor).filter(i => allowed.has(i.name))
+      const matchedNames = new Set(baseMatches.map(i => i.name))
+      const qLower = q.toLowerCase()
+      const customMatches = catalogItems().filter(i =>
+        !matchedNames.has(i.name) && (
+          i.name.toLowerCase().includes(qLower) ||
+          labelFor(i).toLowerCase().includes(qLower) ||
+          (i.keywords ?? '').toLowerCase().includes(qLower)
+        )
+      )
+      return [...baseMatches, ...customMatches]
+    }
     const c = activeCategory()
-    if (c === 'favorites') return props.favorites.map(n => itemsByName.get(n)).filter((x): x is IndicatorMenuItem => !!x)
+    if (c === 'favorites') return props.favorites.map(n => catalogByName().get(n)).filter((x): x is IndicatorMenuItem => !!x)
     if (c === 'templates') return []
-    if (c === 'popular') return POPULAR_INDICATORS
-    return (c === 'all' ? [...INDICATOR_MENU_ITEMS] : INDICATOR_MENU_ITEMS.filter(i => i.category === c))
+    if (c === 'popular') return popularItems()
+    return (c === 'all' ? [...catalogItems()] : catalogItems().filter(i => i.category === c))
       .sort((a, b) => labelFor(a).localeCompare(labelFor(b)))
   })
 

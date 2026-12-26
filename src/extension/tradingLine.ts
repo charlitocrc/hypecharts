@@ -4,7 +4,10 @@ export interface TradingLineData {
   text: string
   color: string
   dashed?: boolean
-  kind: 'order' | 'position' | 'liquidation'
+  lineStyle?: 'solid' | 'dashed' | 'dotted'
+  lineWidth?: number
+  badgeAlign?: 'left' | 'right'
+  kind: 'order' | 'position' | 'liquidation' | 'alert' | 'tp' | 'sl'
 }
 
 const tradingLine: OverlayTemplate = {
@@ -19,7 +22,13 @@ const tradingLine: OverlayTemplate = {
     const data = (overlay.extendData ?? {}) as Partial<TradingLineData>
     const color = data.color ?? '#2962ff'
     const text = data.text ?? ''
-    const dashed = data.dashed ?? data.kind !== 'position'
+    const resolvedStyle = data.lineStyle ?? ((data.dashed ?? data.kind !== 'position') ? 'dashed' : 'solid')
+    const isDashed = resolvedStyle === 'dashed' || resolvedStyle === 'dotted'
+    const dashedValue = resolvedStyle === 'dotted' ? [2, 3] : resolvedStyle === 'dashed' ? [5, 4] : []
+    const lineWidth = typeof data.lineWidth === 'number' && data.lineWidth > 0
+      ? data.lineWidth
+      : (data.kind === 'position' ? 1.5 : 1)
+    const alignLeft = data.badgeAlign === 'left'
 
     const figures: any[] = [
       {
@@ -31,10 +40,10 @@ const tradingLine: OverlayTemplate = {
           ]
         },
         styles: {
-          style: dashed ? 'dashed' : 'solid',
+          style: isDashed ? 'dashed' : 'solid',
           color,
-          size: data.kind === 'position' ? 1.5 : 1,
-          dashedValue: dashed ? [5, 4] : []
+          size: lineWidth,
+          dashedValue
         }
       }
     ]
@@ -43,10 +52,10 @@ const tradingLine: OverlayTemplate = {
       figures.push({
         type: 'text',
         attrs: {
-          x: Math.max(8, bounding.width - 10),
+          x: alignLeft ? 10 : Math.max(8, bounding.width - 10),
           y,
           text,
-          align: 'right',
+          align: alignLeft ? 'left' : 'right',
           baseline: 'middle'
         },
         styles: {

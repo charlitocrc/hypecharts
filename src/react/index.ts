@@ -1,14 +1,37 @@
 import {
   createElement,
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
-  type CSSProperties
+  useState,
+  type CSSProperties,
+  type MutableRefObject
 } from 'react'
 import type { Chart, DeepPartial, Nullable, Styles } from 'klinecharts'
+import type { AlertDeleteEvent, AlertMoveEvent, ChartAlert } from '../alerts'
+import type { ChartType } from '../chartType'
+import type {
+  ChartBarUpdateEvent,
+  ChartCrosshairEvent,
+  ChartHistoryLoadedEvent,
+  ChartIndicatorChangeEvent,
+  ChartPointerEvent,
+  ChartVisibleRangeEvent
+} from '../events'
+import type { ChartMark } from '../marks'
 import type { StoredDrawing } from '../persist'
+import type { ReplayState } from '../replay'
 import type { ThemeDefinition } from '../theme'
+import type {
+  ChartOrder,
+  ChartPosition,
+  OrderCancelEvent,
+  OrderMoveEvent,
+  PositionCloseEvent,
+  PositionReverseEvent
+} from '../trading'
 import type {
   ChartPro,
   ChartProOptions,
@@ -20,15 +43,63 @@ import type {
 export interface HypeChartProps extends Omit<ChartProOptions, 'container'> {
   className?: string
   style?: CSSProperties
+  /** Declaratively sync host-owned orders */
+  orders?: ChartOrder[]
+  /** Declaratively sync host-owned positions */
+  positions?: ChartPosition[]
+  /** Declaratively sync host-owned price alerts */
+  alerts?: ChartAlert[]
+  /** Declaratively sync host-owned candle marks */
+  marks?: ChartMark[]
+  /** Declaratively control chart style / candle type */
+  chartType?: ChartType
   onReady?: (chart: ChartPro) => void
   onSelectionChange?: (selection: ChartSelection) => void
   onThemeChange?: (theme: string) => void
   onDrawingsChange?: (drawings: StoredDrawing[]) => void
+  onCrosshair?: (event: ChartCrosshairEvent) => void
+  onVisibleRange?: (event: ChartVisibleRangeEvent) => void
+  onClick?: (event: ChartPointerEvent) => void
+  onDoubleClick?: (event: ChartPointerEvent) => void
+  onBarUpdate?: (event: ChartBarUpdateEvent) => void
+  onHistoryLoaded?: (event: ChartHistoryLoadedEvent) => void
+  onIndicatorChange?: (event: ChartIndicatorChangeEvent) => void
+  onChartTypeChange?: (type: ChartType) => void
+  onReplayChange?: (state: ReplayState) => void
+  onOrderMove?: (event: OrderMoveEvent) => void
+  onOrderCancel?: (event: OrderCancelEvent) => void
+  onPositionClose?: (event: PositionCloseEvent) => void
+  onPositionReverse?: (event: PositionReverseEvent) => void
+  onAlertMove?: (event: AlertMoveEvent) => void
+  onAlertDelete?: (event: AlertDeleteEvent) => void
 }
 
 export interface HypeChartRef {
   getInstance: () => ChartPro | null
   getChart: () => Nullable<Chart>
+}
+
+export interface UseHypeChartResult {
+  ref: MutableRefObject<HypeChartRef | null>
+  chart: ChartPro | null
+  ready: boolean
+  onReady: (instance: ChartPro) => void
+}
+
+/**
+ * Convenience React hook for obtaining a reactive `ChartPro` handle alongside
+ * `<HypeChart ref={ref} onReady={onReady} />`.
+ */
+export function useHypeChart (): UseHypeChartResult {
+  const ref = useRef<HypeChartRef | null>(null)
+  const [chart, setChart] = useState<ChartPro | null>(null)
+  const onReady = useCallback((instance: ChartPro) => {
+    setChart(instance)
+    instance.subscribeDispose(() => {
+      setChart(cur => cur === instance ? null : cur)
+    })
+  }, [])
+  return { ref, chart, ready: chart !== null, onReady }
 }
 
 const symbolKey = (s?: SymbolInfo | string): string =>
@@ -42,8 +113,9 @@ const themeKey = (t?: string | ThemeDefinition): string =>
 
 /**
  * React wrapper for HypeChart. SSR-safe and React StrictMode compatible.
- * Reactive updates to `symbol`, `period`, `theme`, `locale`, `timezone`, and
- * `styles` are applied in-place without recreating the chart instance.
+ * Reactive updates to `symbol`, `period`, `theme`, `locale`, `timezone`,
+ * `styles`, `features`, `orders`, `positions`, `alerts`, `marks`, and
+ * `chartType` are applied in-place without recreating the chart instance.
  */
 export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeChart (props, ref) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -55,8 +127,24 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     onSelectionChange: props.onSelectionChange,
     onThemeChange: props.onThemeChange,
     onDrawingsChange: props.onDrawingsChange,
+    onCrosshair: props.onCrosshair,
+    onVisibleRange: props.onVisibleRange,
+    onClick: props.onClick,
+    onDoubleClick: props.onDoubleClick,
+    onBarUpdate: props.onBarUpdate,
+    onHistoryLoaded: props.onHistoryLoaded,
+    onIndicatorChange: props.onIndicatorChange,
+    onChartTypeChange: props.onChartTypeChange,
+    onReplayChange: props.onReplayChange,
+    onOrderMove: props.onOrderMove,
+    onOrderCancel: props.onOrderCancel,
+    onPositionClose: props.onPositionClose,
+    onPositionReverse: props.onPositionReverse,
+    onAlertMove: props.onAlertMove,
+    onAlertDelete: props.onAlertDelete,
     onContextMenu: props.onContextMenu,
     formatters: props.formatters,
+    beforeOrderMove: props.beforeOrderMove,
     onQuickTradeOrder: props.quickTrade?.onOrder
   })
   callbacksRef.current = {
@@ -64,8 +152,24 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
     onSelectionChange: props.onSelectionChange,
     onThemeChange: props.onThemeChange,
     onDrawingsChange: props.onDrawingsChange,
+    onCrosshair: props.onCrosshair,
+    onVisibleRange: props.onVisibleRange,
+    onClick: props.onClick,
+    onDoubleClick: props.onDoubleClick,
+    onBarUpdate: props.onBarUpdate,
+    onHistoryLoaded: props.onHistoryLoaded,
+    onIndicatorChange: props.onIndicatorChange,
+    onChartTypeChange: props.onChartTypeChange,
+    onReplayChange: props.onReplayChange,
+    onOrderMove: props.onOrderMove,
+    onOrderCancel: props.onOrderCancel,
+    onPositionClose: props.onPositionClose,
+    onPositionReverse: props.onPositionReverse,
+    onAlertMove: props.onAlertMove,
+    onAlertDelete: props.onAlertDelete,
     onContextMenu: props.onContextMenu,
     formatters: props.formatters,
+    beforeOrderMove: props.beforeOrderMove,
     onQuickTradeOrder: props.quickTrade?.onOrder
   }
 
@@ -80,6 +184,7 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
   const initialLocale = useRef(props.locale)
   const initialTimezone = useRef(props.timezone)
   const initialStyles = useRef<DeepPartial<Styles> | undefined>(props.styles)
+  const initialFeaturesKey = useRef(props.features ? JSON.stringify(props.features) : '')
   const initialSessionsKey = useRef(props.sessions ? JSON.stringify(props.sessions) : '')
   const initialPriceAxisPosition = useRef(props.priceAxisPosition)
   const quickTradeEnabledRef = useRef(!!props.quickTrade)
@@ -112,10 +217,16 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         features: props.features,
         headerButtons: props.headerButtons,
         storage: props.storage,
+        storageKeyPrefix: props.storageKeyPrefix,
         watermark: props.watermark,
         sessions: props.sessions,
         allowSecondCandles: props.allowSecondCandles,
         priceAxisPosition: props.priceAxisPosition,
+        slots: props.slots,
+        catalog: props.catalog,
+        shortcuts: props.shortcuts,
+        plugins: props.plugins,
+        beforeOrderMove: props.beforeOrderMove ? evt => callbacksRef.current.beforeOrderMove?.(evt) : undefined,
         quickTrade: props.quickTrade ? {
           defaultQuantity: props.quickTrade.defaultQuantity,
           bid: props.quickTrade.bid,
@@ -125,7 +236,8 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
         formatters: props.formatters ? {
           ...(props.formatters.formatDate ? { formatDate: (ts, type) => callbacksRef.current.formatters!.formatDate!(ts, type) } : {}),
           ...(props.formatters.formatBigNumber ? { formatBigNumber: v => callbacksRef.current.formatters!.formatBigNumber!(v) } : {}),
-          ...(props.formatters.formatPrice ? { formatPrice: p => callbacksRef.current.formatters!.formatPrice!(p) } : {})
+          ...(props.formatters.formatPrice ? { formatPrice: p => callbacksRef.current.formatters!.formatPrice!(p) } : {}),
+          ...(props.formatters.formatLegend ? { formatLegend: ctx => callbacksRef.current.formatters!.formatLegend!(ctx) } : {})
         } : undefined,
         onContextMenu: props.onContextMenu ? ctx => callbacksRef.current.onContextMenu?.(ctx) : undefined,
         periods: props.periods,
@@ -144,18 +256,40 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       initialLocale.current = props.locale
       initialTimezone.current = props.timezone
       initialStyles.current = props.styles
+      initialFeaturesKey.current = props.features ? JSON.stringify(props.features) : ''
 
-      const unsubSel = chart.subscribeSelectionChange(s => callbacksRef.current.onSelectionChange?.(s))
-      const unsubTheme = chart.subscribeThemeChange(t => callbacksRef.current.onThemeChange?.(t))
-      const unsubDraw = chart.subscribeDrawingsChange(d => callbacksRef.current.onDrawingsChange?.(d))
+      if (props.chartType) chart.setChartType(props.chartType)
+      if (props.orders) chart.setOrders(props.orders)
+      if (props.positions) chart.setPositions(props.positions)
+      if (props.alerts) chart.setAlerts(props.alerts)
+      if (props.marks) chart.setMarks(props.marks)
+
+      const unsubs: Array<() => void> = [
+        chart.subscribeSelectionChange(s => callbacksRef.current.onSelectionChange?.(s)),
+        chart.subscribeThemeChange(t => callbacksRef.current.onThemeChange?.(t)),
+        chart.subscribeDrawingsChange(d => callbacksRef.current.onDrawingsChange?.(d)),
+        chart.on('barUpdate', e => callbacksRef.current.onBarUpdate?.(e)),
+        chart.on('historyLoaded', e => callbacksRef.current.onHistoryLoaded?.(e)),
+        chart.on('indicatorChange', e => callbacksRef.current.onIndicatorChange?.(e)),
+        chart.on('chartTypeChange', t => callbacksRef.current.onChartTypeChange?.(t)),
+        chart.on('replay', s => callbacksRef.current.onReplayChange?.(s)),
+        chart.on('orderMove', e => callbacksRef.current.onOrderMove?.(e)),
+        chart.on('orderCancel', e => callbacksRef.current.onOrderCancel?.(e)),
+        chart.on('positionClose', e => callbacksRef.current.onPositionClose?.(e)),
+        chart.on('positionReverse', e => callbacksRef.current.onPositionReverse?.(e)),
+        chart.on('alertMove', e => callbacksRef.current.onAlertMove?.(e)),
+        chart.on('alertDelete', e => callbacksRef.current.onAlertDelete?.(e))
+      ]
+      if (props.onCrosshair) unsubs.push(chart.on('crosshair', e => callbacksRef.current.onCrosshair?.(e)))
+      if (props.onVisibleRange) unsubs.push(chart.on('visibleRange', e => callbacksRef.current.onVisibleRange?.(e)))
+      if (props.onClick) unsubs.push(chart.on('click', e => callbacksRef.current.onClick?.(e)))
+      if (props.onDoubleClick) unsubs.push(chart.on('doubleClick', e => callbacksRef.current.onDoubleClick?.(e)))
 
       callbacksRef.current.onReady?.(chart)
 
       cleanup = () => {
         mountedRef.current = false
-        unsubSel()
-        unsubTheme()
-        unsubDraw()
+        for (const fn of unsubs) fn()
         chart.dispose()
         instanceRef.current = null
       }
@@ -223,6 +357,46 @@ export const HypeChart = forwardRef<HypeChartRef, HypeChartProps>(function HypeC
       chart.setStyles(props.styles)
     }
   }, [props.styles])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || !props.features) return
+    const next = JSON.stringify(props.features)
+    if (next !== initialFeaturesKey.current) {
+      initialFeaturesKey.current = next
+      chart.setFeatures(props.features)
+    }
+  }, [props.features])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || !props.chartType) return
+    chart.setChartType(props.chartType)
+  }, [props.chartType])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || props.orders === undefined) return
+    chart.setOrders(props.orders)
+  }, [props.orders])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || props.positions === undefined) return
+    chart.setPositions(props.positions)
+  }, [props.positions])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || props.alerts === undefined) return
+    chart.setAlerts(props.alerts)
+  }, [props.alerts])
+
+  useEffect(() => {
+    const chart = instanceRef.current
+    if (!chart || !mountedRef.current || props.marks === undefined) return
+    chart.setMarks(props.marks)
+  }, [props.marks])
 
   useEffect(() => {
     const chart = instanceRef.current

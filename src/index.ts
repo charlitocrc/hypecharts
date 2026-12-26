@@ -25,10 +25,15 @@ export { registerTheme, unregisterTheme, getTheme, getThemes, resolveTheme, subs
 export { ReplayController, REPLAY_SPEEDS, replayIntervalMs } from './replay'
 export { ChartSelectionError } from './selection'
 export { createWorkspaceStore, toChartWorkspace, toNamedWorkspace } from './workspace'
-export { setStorageAdapter, getStorageAdapter, createMemoryStorage, type ChartStorageAdapter, type ChartStorageOption } from './persist'
+export { setStorageAdapter, getStorageAdapter, createMemoryStorage, resolveStorageAdapter, createScopedStorage, type ChartStorageAdapter, type ChartStorageOption } from './persist'
 export { defineHypeChartElement, type HypeChartElementInstance } from './webComponent'
+export { ChartPluginManager, type ChartPlugin, type ChartPluginContext, type ChartContextMenuProvider } from './plugins'
+export { resolveIndicatorCatalog, resolveDrawingGroupTools, registerCatalogTemplates, type ChartCatalogConfig, type ChartCatalogFilter, type CustomIndicatorEntry, type CustomDrawingEntry, type ResolvedIndicatorCatalog } from './catalog'
+export { ALERTS_GROUP_ID, AlertsOverlayController, formatAlertBadge, type ChartAlert, type AlertMoveEvent, type AlertDeleteEvent } from './alerts'
+export { CustomSeriesController, alignSeriesToBars, type ChartSeriesType, type ChartSeriesPoint, type ChartSeriesOptions, type ChartSeriesHandle } from './series'
+export { matchesCombo, DEFAULT_SHORTCUT_BINDINGS } from './shortcuts'
 export * from './datafeeds'
-export type { BaseTheme, ThemeColors, ThemeDefinition, RegisteredTheme } from './theme'
+export type { BaseTheme, ThemeColors, ThemeTypography, ThemeRadius, ThemeDensity, ThemeDefinition, RegisteredTheme } from './theme'
 export type { ReplayState, ReplaySpeed, ReplayStatus } from './replay'
 export type { ChartSyncGroup, ChartSyncGroupOptions, ChartGrid, ChartGridOptions, ChartGridSizes } from './multiChart'
 export type {
@@ -36,7 +41,8 @@ export type {
   ChartProOptions, ChartProOptions as HypeChartOptions,
   ChartPro, ChartPro as HypeChartInstance,
   ChartSelection, ChartFeatures, ChartHeaderButton, ChartContextMenuItem, ChartContextMenuContext,
-  ChartWatermarkConfig, ChartWatermarkOptions, ChartCustomFormatters, PriceAxisPosition,
+  ChartWatermarkConfig, ChartWatermarkOptions, ChartCustomFormatters, ChartLegendItem, ChartLegendContext,
+  ChartSlotRenderer, ChartSlots, ShortcutAction, ChartCustomShortcut, ChartShortcutsConfig, ChartVisibleRangeInput, PriceAxisPosition,
   QuickTradeOptions, QuickTradeOrderRequest, QuickTradeQuote, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions,
   DatafeedConfiguration, DatafeedExchange, DatafeedSymbolType, SymbolSearchFilters, SymbolSearchResult,
   SymbolResolveError, SymbolResolveErrorCode, ChartSelectionRequest, ChartSelectionOptions, ChartSelectionErrorCode,
@@ -46,9 +52,9 @@ export { TRADING_GROUP_ID, TradingOverlayController, formatOrderBadge, formatPos
 export { MARKS_GROUP_ID, SHAPES_GROUP_ID, MarksAndShapesController } from './marks'
 export { SESSION_GROUP_ID, computeSessionOverlay, isExtendedHoursBar, type ChartSessionsConfig, type ChartSessionWindow, type ComputedSessionOverlay } from './sessions'
 export { STUDY_SOURCE_PREFIX, isStudySource, formatStudySource, parseStudySource, buildStudySourceBars, listAvailableStudySources, type ParsedStudySource, type StudySourceOption } from './indicator/studySource'
-export type { ChartOrder, ChartPosition, OrderMoveEvent, OrderCancelEvent } from './trading'
-export type { ChartMark, ChartShapePoint, ChartShapeOptions } from './marks'
-export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent } from './events'
+export type { ChartOrder, ChartPosition, OrderMoveEvent, OrderCancelEvent, PositionCloseEvent, PositionReverseEvent, BeforeOrderMoveHook } from './trading'
+export type { ChartMark, ChartShapePoint, ChartShapeOptions, ChartShapeRecord } from './marks'
+export type { ChartEventMap, ChartEventName, ChartEventListener, ChartCrosshairEvent, ChartVisibleRangeEvent, ChartPointerEvent, ChartBarUpdateEvent, ChartHistoryLoadedEvent, ChartIndicatorChangeEvent } from './events'
 export type { ChartType } from './chartType'
 export type { KLineData, Chart, Styles, DeepPartial, Nullable, IndicatorTemplate, OverlayTemplate, Indicator, Overlay } from 'klinecharts'
 export type { ChartWorkspaceState, NamedWorkspace } from './workspace'

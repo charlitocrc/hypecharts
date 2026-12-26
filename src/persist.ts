@@ -67,32 +67,52 @@ const DEFAULT_BROWSER_STORAGE: ChartStorageAdapter = {
 
 let activeStorage: ChartStorageAdapter = DEFAULT_BROWSER_STORAGE
 
+export function resolveStorageAdapter (option: ChartStorageOption): ChartStorageAdapter {
+  if (option === false) return NOOP_STORAGE
+  if (option === 'memory') return createMemoryStorage()
+  if (option === 'localStorage') return DEFAULT_BROWSER_STORAGE
+  return option
+}
+
+/**
+ * Wraps a storage backend with a key prefix so multiple chart instances on the
+ * same page can persist independent drawings, indicators, and settings.
+ */
+export function createScopedStorage (option: ChartStorageOption, prefix = ''): ChartStorageAdapter {
+  const base = resolveStorageAdapter(option)
+  const clean = prefix.trim()
+  if (!clean) return base
+  const ns = clean.endsWith(':') ? clean : `${clean}:`
+  return {
+    getItem: key => base.getItem(ns + key),
+    setItem: (key, value) => base.setItem(ns + key, value),
+    removeItem: key => base.removeItem?.(ns + key)
+  }
+}
+
 export function setStorageAdapter (option: ChartStorageOption): void {
-  if (option === false) activeStorage = NOOP_STORAGE
-  else if (option === 'memory') activeStorage = createMemoryStorage()
-  else if (option === 'localStorage') activeStorage = DEFAULT_BROWSER_STORAGE
-  else activeStorage = option
+  activeStorage = resolveStorageAdapter(option)
 }
 
 export function getStorageAdapter (): ChartStorageAdapter {
   return activeStorage
 }
 
-export function read<T> (key: string): T | null {
-  try { const raw = activeStorage.getItem(PREFIX + key); return raw === null ? null : JSON.parse(raw) as T } catch { return null }
+export function read<T> (key: string, adapter: ChartStorageAdapter = activeStorage): T | null {
+  try { const raw = adapter.getItem(PREFIX + key); return raw === null ? null : JSON.parse(raw) as T } catch { return null }
 }
-export function write (key: string, value: unknown): void {
-  try { activeStorage.setItem(PREFIX + key, JSON.stringify(value)) } catch {}
+export function write (key: string, value: unknown, adapter: ChartStorageAdapter = activeStorage): void {
+  try { adapter.setItem(PREFIX + key, JSON.stringify(value)) } catch {}
 }
 export const symbolKey = (s?: { ticker?: string; exchange?: string; market?: string }): string =>
   [s?.exchange, s?.market, s?.ticker].filter(Boolean).join(':')
-export function readMigrated<T> (key: string, legacyKey: string): T | null {
-  const cur = read<T>(key)
+export function readMigrated<T> (key: string, legacyKey: string, adapter: ChartStorageAdapter = activeStorage): T | null {
+  const cur = read<T>(key, adapter)
   if (cur !== null || legacyKey === key) return cur
-  const leg = read<T>(legacyKey)
+  const leg = read<T>(legacyKey, adapter)
   if (leg === null) return null
-  write(key, leg)
-  try { activeStorage.removeItem?.(PREFIX + legacyKey) } catch {}
+  write(key, leg, adapter)
+  try { adapter.removeItem?.(PREFIX + legacyKey) } catch {}
   return leg
 }
 export const drawingsKey = (ticker?: string): string => `drawings:${ticker ?? ''}`

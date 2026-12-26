@@ -2,12 +2,15 @@
 import {
   KLineChartPro, HypeChart, registerTheme, registerIndicator, registerOverlay,
   createChartSyncGroup, createChartGrid, createCompositeDatafeed, ChartSelectionError,
+  wrapDatafeed, createScopedStorage, matchesCombo,
   type ChartPro, type ChartProOptions, type HypeChartInstance, type HypeChartOptions,
   type ChartSelection, type SymbolInfo, type ThemeDefinition, type ReplayState,
   type Chart, type Styles, type DeepPartial, type Nullable, type Datafeed,
   type CompositeDatafeed, type ChartGrid, type ChartGridOptions, type ChartWorkspaceState,
   type ChartSelectionRequest, type ChartSelectionOptions, type ChartSelectionErrorCode,
-  type ChartDiagnostic, type ChartDiagnosticCode
+  type ChartDiagnostic, type ChartDiagnosticCode,
+  type ChartPlugin, type ChartAlert, type ChartSeriesHandle, type ChartCatalogConfig,
+  type ChartSlots, type ChartShortcutsConfig, type ChartShapeRecord
 } from 'hypecharts'
 import 'hypecharts/styles.css'
 
@@ -46,11 +49,45 @@ const chart: ChartPro = instance
 const shorthandOptions: HypeChartOptions = { container: 'chart', symbol: 'HYPERLIQUID:BTC', period: '15m', theme: 'matrix', datafeed: feed }
 const aliasChart: HypeChartInstance = new HypeChart(shorthandOptions)
 aliasChart.setPeriod('1h')
-const customTheme: ThemeDefinition = { label: 'Custom', base: 'dark', colors: { primary: '#00ff66' } }
+const customTheme: ThemeDefinition = {
+  label: 'Custom',
+  base: 'dark',
+  density: 'compact',
+  typography: { fontFamily: 'Inter', monoFontFamily: 'JetBrains Mono', fontSize: 12 },
+  radius: { sm: 2, md: 6, lg: 10 },
+  colors: { primary: '#00ff66' }
+}
 registerTheme('custom-test', customTheme)
 aliasChart.setTheme(customTheme)
 const replay: ReplayState = aliasChart.getReplayState()
-void [registerIndicator, registerOverlay, replay]
+const demoPlugin: ChartPlugin = { id: 'type-check-plugin', setup: ctx => { ctx.on('click', () => {}) } }
+const unsubPlugin: () => void = aliasChart.use(demoPlugin)
+const pluginIds: string[] = aliasChart.getPlugins()
+const removedPlugin: boolean = aliasChart.removePlugin('type-check-plugin')
+const alertList: ChartAlert[] = [{ id: 'a1', price: 100, condition: 'above' }]
+aliasChart.setAlerts(alertList)
+const activeAlerts: ChartAlert[] = aliasChart.getAlerts()
+aliasChart.clearAlerts()
+const seriesHandle: ChartSeriesHandle | null = aliasChart.addSeries({ id: 's1', type: 'line', data: [{ timestamp: 1, value: 2 }] })
+const seriesIds: string[] = aliasChart.getSeries()
+const removedSeries: boolean = aliasChart.removeSeries('s1')
+const shapes: ChartShapeRecord[] = aliasChart.getShapes()
+aliasChart.updateShape('s1', { lock: true })
+aliasChart.clearShapes()
+aliasChart.setData([])
+aliasChart.updateBar({ timestamp: 1, open: 1, high: 2, low: 1, close: 1.5 })
+aliasChart.setFeatures({ drawingBar: false })
+const unsubShortcut: () => void = aliasChart.registerShortcut({ combo: 'Alt+X', handler: () => {} })
+const yPx: number | null = aliasChart.priceToY(100)
+const priceVal: number | null = aliasChart.yToPrice(50)
+const xPx: number | null = aliasChart.timestampToX(1000)
+const tsVal: number | null = aliasChart.xToTimestamp(50)
+const wrappedFeed: Datafeed = wrapDatafeed(feed, { transformHistory: bars => bars })
+const scopedStore = createScopedStorage('memory', 'ns')
+const catalogCfg: ChartCatalogConfig = { indicators: { include: ['MA'] } }
+const slotsCfg: ChartSlots = { headerLeft: () => {} }
+const shortcutsCfg: ChartShortcutsConfig = { scope: 'container', bindings: { fullscreen: false } }
+void [registerIndicator, registerOverlay, replay, unsubPlugin, pluginIds, removedPlugin, activeAlerts, seriesHandle, seriesIds, removedSeries, shapes, unsubShortcut, yPx, priceVal, xPx, tsVal, wrappedFeed, scopedStore, catalogCfg, slotsCfg, shortcutsCfg, matchesCombo]
 const styles: DeepPartial<Styles> = { grid: { show: false } }
 chart.setStyles(styles)
 const resolvedStyles: Styles = chart.getStyles()

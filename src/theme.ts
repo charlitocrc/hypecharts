@@ -19,6 +19,20 @@ export interface ThemeColors {
   crosshair?: string
 }
 
+export type ThemeDensity = 'compact' | 'comfortable'
+
+export interface ThemeTypography {
+  fontFamily?: string
+  monoFontFamily?: string
+  fontSize?: number
+}
+
+export interface ThemeRadius {
+  sm?: number | string
+  md?: number | string
+  lg?: number | string
+}
+
 export interface ThemeDefinition {
   /** Human-readable name displayed in Settings and theme pickers */
   label?: string
@@ -26,6 +40,12 @@ export interface ThemeDefinition {
   base?: BaseTheme
   /** Semantic color tokens mapped to both UI chrome and chart canvas */
   colors?: ThemeColors
+  /** Typography tokens applied to UI chrome and chart canvas axes/tooltips */
+  typography?: ThemeTypography
+  /** Border-radius tokens for UI controls and popovers */
+  radius?: ThemeRadius
+  /** UI spacing density (`'comfortable'` by default) */
+  density?: ThemeDensity
   /** Optional raw KLineChart canvas style overrides merged on top of colors */
   styles?: DeepPartial<Styles>
 }
@@ -148,6 +168,9 @@ const normalize = (name: string, def: ThemeDefinition): RegisteredTheme => ({
   label: def.label?.trim() || name.charAt(0).toUpperCase() + name.slice(1),
   base: def.base === 'light' ? 'light' : 'dark',
   colors: { ...(def.colors ?? {}) },
+  typography: def.typography ? { ...def.typography } : undefined,
+  radius: def.radius ? { ...def.radius } : undefined,
+  density: def.density,
   styles: def.styles
 })
 
@@ -205,6 +228,19 @@ const CSS_VAR_MAP: Array<[keyof ThemeColors, string]> = [
   ['textSecondary', '--klinecharts-pro-text-second-color']
 ]
 
+const EXTRA_CSS_VARS = [
+  '--klinecharts-pro-primary-contrast',
+  '--klinecharts-pro-font-family',
+  '--klinecharts-pro-mono-font-family',
+  '--klinecharts-pro-font-size',
+  '--klinecharts-pro-radius-sm',
+  '--klinecharts-pro-radius-md',
+  '--klinecharts-pro-radius-lg'
+] as const
+
+const toPx = (v?: number | string): string | undefined =>
+  v === undefined ? undefined : typeof v === 'number' ? `${v}px` : v
+
 export function themeToCssVars (theme: RegisteredTheme): Record<string, string> {
   const vars: Record<string, string> = {}
   for (const [token, cssVar] of CSS_VAR_MAP) {
@@ -214,6 +250,21 @@ export function themeToCssVars (theme: RegisteredTheme): Record<string, string> 
   if (theme.colors.primary) {
     vars['--klinecharts-pro-primary-contrast'] = contrastColor(theme.colors.primary)
   }
+  if (theme.typography?.fontFamily) {
+    vars['--klinecharts-pro-font-family'] = theme.typography.fontFamily
+  }
+  if (theme.typography?.monoFontFamily) {
+    vars['--klinecharts-pro-mono-font-family'] = theme.typography.monoFontFamily
+  }
+  if (typeof theme.typography?.fontSize === 'number' && Number.isFinite(theme.typography.fontSize)) {
+    vars['--klinecharts-pro-font-size'] = `${theme.typography.fontSize}px`
+  }
+  const rSm = toPx(theme.radius?.sm)
+  const rMd = toPx(theme.radius?.md)
+  const rLg = toPx(theme.radius?.lg)
+  if (rSm) vars['--klinecharts-pro-radius-sm'] = rSm
+  if (rMd) vars['--klinecharts-pro-radius-md'] = rMd
+  if (rLg) vars['--klinecharts-pro-radius-lg'] = rLg
   return vars
 }
 
@@ -240,15 +291,16 @@ export function applyThemeCssVars (el: HTMLElement | null | undefined, theme: Re
   if (!el) return
   el.setAttribute('data-theme', theme.base)
   el.setAttribute('data-theme-name', theme.name)
+  if (theme.density) el.setAttribute('data-density', theme.density)
+  else el.removeAttribute('data-density')
   const vars = themeToCssVars(theme)
   for (const [, cssVar] of CSS_VAR_MAP) {
     if (vars[cssVar]) el.style.setProperty(cssVar, vars[cssVar])
     else el.style.removeProperty(cssVar)
   }
-  if (vars['--klinecharts-pro-primary-contrast']) {
-    el.style.setProperty('--klinecharts-pro-primary-contrast', vars['--klinecharts-pro-primary-contrast'])
-  } else {
-    el.style.removeProperty('--klinecharts-pro-primary-contrast')
+  for (const cssVar of EXTRA_CSS_VARS) {
+    if (vars[cssVar]) el.style.setProperty(cssVar, vars[cssVar])
+    else el.style.removeProperty(cssVar)
   }
 }
 
@@ -276,12 +328,24 @@ export function themeToCanvasStyles (theme: RegisteredTheme): DeepPartial<Styles
     if (c.down) { bar.downColor = c.down; bar.downBorderColor = c.down; bar.downWickColor = c.down }
     out.candle = { bar }
   }
-  if (c.axisLine || c.axisText) {
+  if (c.axisLine || c.axisText || theme.typography?.monoFontFamily || theme.typography?.fontFamily || theme.typography?.fontSize) {
     const axis: Record<string, any> = {}
     if (c.axisLine) axis.axisLine = { color: c.axisLine }
-    if (c.axisText) axis.tickText = { color: c.axisText }
+    const tickText: Record<string, any> = {}
+    if (c.axisText) tickText.color = c.axisText
+    const axisFont = theme.typography?.monoFontFamily ?? theme.typography?.fontFamily
+    if (axisFont) tickText.family = axisFont
+    if (typeof theme.typography?.fontSize === 'number') tickText.size = theme.typography.fontSize
+    if (Object.keys(tickText).length) axis.tickText = tickText
     out.xAxis = { ...axis }
     out.yAxis = { ...axis }
+  }
+  if (theme.typography?.fontFamily || typeof theme.typography?.fontSize === 'number') {
+    const text: Record<string, any> = {}
+    if (theme.typography.fontFamily) text.family = theme.typography.fontFamily
+    if (typeof theme.typography.fontSize === 'number') text.size = theme.typography.fontSize
+    out.candle = { ...(out.candle ?? {}), tooltip: { text } }
+    out.indicator = { tooltip: { text } }
   }
   if (c.crosshair) {
     out.crosshair = { horizontal: { line: { color: c.crosshair } }, vertical: { line: { color: c.crosshair } } }

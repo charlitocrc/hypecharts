@@ -1,6 +1,6 @@
-import { Component, Show, For, createSignal, onMount, onCleanup } from 'solid-js'
+import { Component, Show, For, createEffect, createSignal, onMount, onCleanup } from 'solid-js'
 import { CandleType } from 'klinecharts'
-import { Period, type ChartFeatures, type ChartHeaderButton } from '../../types'
+import { Period, type ChartFeatures, type ChartHeaderButton, type ChartSlotRenderer, type ChartPro } from '../../types'
 import type { ChartType } from '../../chartType'
 import i18n from '../../i18n'
 import { toggleFullScreen, isFullScreen } from '../../shortcuts'
@@ -9,6 +9,9 @@ export interface PeriodBarProps {
   locale: string; period: Period; periods: Period[]; quickPeriods: string[]; candleType: ChartType
   features?: ChartFeatures
   headerButtons?: ChartHeaderButton[]
+  headerLeftSlot?: ChartSlotRenderer<ChartPro>
+  headerRightSlot?: ChartSlotRenderer<ChartPro>
+  getChartInstance?: () => ChartPro | null
   allowSecondCandles?: boolean
   symbolLabel: string; onSymbolClick: () => void; compareEnabled: boolean; onCompareClick: () => void
   onPeriodChange: (period: Period) => void; onIntervalBuilderClick?: () => void
@@ -40,6 +43,24 @@ const CandleTypeIcon: Component<{ type: ChartType }> = props => (
     <Show when={props.type === 'line_break'}><path d="M2 11h4v6H2v-6Zm5-5h4v5H7V6Zm5-3h4v3h-4V3Z" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></Show>
   </svg>
 )
+
+const HeaderSlot: Component<{ renderer?: ChartSlotRenderer<ChartPro>; getChart?: () => ChartPro | null; className: string }> = props => {
+  let host: HTMLDivElement | undefined
+  createEffect(() => {
+    const fn = props.renderer
+    const el = host
+    const chart = props.getChart?.()
+    if (!fn || !el || !chart) return
+    el.innerHTML = ''
+    let cleanup: void | (() => void)
+    try { cleanup = fn(el, chart) } catch (e) { console.error('Header slot render failed', e) }
+    onCleanup(() => {
+      try { if (typeof cleanup === 'function') cleanup() } catch (e) { console.error('Header slot cleanup failed', e) }
+      el.innerHTML = ''
+    })
+  })
+  return <div ref={el => { host = el }} class={props.className} />
+}
 
 const PeriodBar: Component<PeriodBarProps> = props => {
   let ref: HTMLElement
@@ -160,7 +181,13 @@ const PeriodBar: Component<PeriodBarProps> = props => {
           <span>{btn.text}</span>
         </div>
       )}</For>
+      <Show when={props.headerLeftSlot}>
+        <HeaderSlot renderer={props.headerLeftSlot} getChart={props.getChartInstance} className="klinecharts-pro-slot-header-left" />
+      </Show>
       <div class="klinecharts-pro-drawing-actions">
+        <Show when={props.headerRightSlot}>
+          <HeaderSlot renderer={props.headerRightSlot} getChart={props.getChartInstance} className="klinecharts-pro-slot-header-right" />
+        </Show>
         <For each={(props.headerButtons ?? []).filter(b => b.align === 'right')}>{btn => (
           <button type="button" class={`custom-header-action ${btn.active ? 'active' : ''}`} title={btn.title ?? btn.text} aria-label={btn.title ?? btn.text} onClick={btn.onClick}>
             {btn.text}

@@ -11,6 +11,10 @@ export interface ChartOrder {
   type?: 'limit' | 'stop' | 'tp' | 'sl'
   label?: string
   color?: string
+  lineStyle?: 'solid' | 'dashed' | 'dotted'
+  lineWidth?: number
+  badgeAlign?: 'left' | 'right'
+  tooltip?: string
   editable?: boolean
   cancellable?: boolean
 }
@@ -22,8 +26,13 @@ export interface ChartPosition {
   quantity?: number | string
   pnl?: number | string
   liquidationPrice?: number
+  takeProfitPrice?: number
+  stopLossPrice?: number
   label?: string
   color?: string
+  badgeAlign?: 'left' | 'right'
+  closable?: boolean
+  reversible?: boolean
 }
 
 export interface OrderMoveEvent {
@@ -35,9 +44,26 @@ export interface OrderCancelEvent {
   order: ChartOrder
 }
 
+export interface PositionCloseEvent {
+  position: ChartPosition
+}
+
+export interface PositionReverseEvent {
+  position: ChartPosition
+}
+
+/**
+ * Optional validation/snapping hook invoked before an order drag commits.
+ * Return `false` to reject and snap back, a `number` to override the target price,
+ * or `true` / `undefined` to accept as-is. Supports async confirmation dialogs.
+ */
+export type BeforeOrderMoveHook = (event: OrderMoveEvent) => boolean | number | void | Promise<boolean | number | void>
+
 const BUY_COLOR = '#26a69a'
 const SELL_COLOR = '#ef5350'
 const LIQ_COLOR = '#f59e0b'
+const TP_COLOR = '#10b981'
+const SL_COLOR = '#f43f5e'
 
 export function formatOrderBadge (order: ChartOrder): string {
   if (order.label) return order.label
@@ -72,17 +98,30 @@ export class TradingOverlayController {
   private _getChart: () => Nullable<TradingChartAdapter>
   private _onOrderMove: (event: OrderMoveEvent) => void
   private _onOrderCancel: (event: OrderCancelEvent) => void
+  private _onPositionClose?: (event: PositionCloseEvent) => void
+  private _onPositionReverse?: (event: PositionReverseEvent) => void
+  private _beforeOrderMove?: BeforeOrderMoveHook
 
   constructor (
     getChart: () => Nullable<TradingChartAdapter>,
     callbacks: {
       onOrderMove: (event: OrderMoveEvent) => void
       onOrderCancel: (event: OrderCancelEvent) => void
+      onPositionClose?: (event: PositionCloseEvent) => void
+      onPositionReverse?: (event: PositionReverseEvent) => void
+      beforeOrderMove?: BeforeOrderMoveHook
     }
   ) {
     this._getChart = getChart
     this._onOrderMove = callbacks.onOrderMove
     this._onOrderCancel = callbacks.onOrderCancel
+    this._onPositionClose = callbacks.onPositionClose
+    this._onPositionReverse = callbacks.onPositionReverse
+    this._beforeOrderMove = callbacks.beforeOrderMove
+  }
+
+  setBeforeOrderMove (hook?: BeforeOrderMoveHook): void {
+    this._beforeOrderMove = hook
   }
 
   getOrders (): ChartOrder[] {
@@ -109,6 +148,40 @@ export class TradingOverlayController {
     this.sync()
   }
 
+  private _handleOrderDrag (order: ChartOrder, rawPrice: number): void {
+    const commit = (finalPrice: number) => {
+      const updated: ChartOrder = { ...order, price: finalPrice }
+      this._orders = this._orders.map(o => o.id === order.id ? updated : o)
+      if (finalPrice !== rawPrice) this.sync()
+      this._onOrderMove({ order: updated, price: finalPrice })
+    }
+
+    if (!this._beforeOrderMove) {
+      commit(rawPrice)
+      return
+    }
+
+    const applyDecision = (decision: boolean | number | void) => {
+      if (decision === false) {
+        this.sync()
+        return
+      }
+      const nextPrice = typeof decision === 'number' && Number.isFinite(decision) ? decision : rawPrice
+      commit(nextPrice)
+    }
+
+    try {
+      const res = this._beforeOrderMove({ order: { ...order }, price: rawPrice })
+      if (res && typeof (res as Promise<any>).then === 'function') {
+        void (res as Promise<boolean | number | void>).then(applyDecision, () => { this.sync() })
+      } else {
+        applyDecision(res as boolean | number | void)
+      }
+    } catch {
+      this.sync()
+    }
+  }
+
   sync (): void {
     const chart = this._getChart()
     if (!chart) return
@@ -119,7 +192,10 @@ export class TradingOverlayController {
       const extendData: TradingLineData = {
         text: formatOrderBadge(order),
         color,
-        dashed: true,
+        dashed: order.lineStyle ? order.lineStyle !== 'solid' : true,
+        lineStyle: order.lineStyle ?? 'dashed',
+        lineWidth: order.lineWidth,
+        badgeAlign: order.badgeAlign,
         kind: 'order'
       }
       chart.createOverlay({
@@ -133,9 +209,7 @@ export class TradingOverlayController {
         onPressedMoveEnd: (evt: any) => {
           const nextPrice = evt?.overlay?.points?.[0]?.value
           if (typeof nextPrice === 'number' && Number.isFinite(nextPrice)) {
-            const updated: ChartOrder = { ...order, price: nextPrice }
-            this._orders = this._orders.map(o => o.id === order.id ? updated : o)
-            this._onOrderMove({ order: updated, price: nextPrice })
+            this._handleOrderDrag(order, nextPrice)
           }
           return false
         },
@@ -155,6 +229,8 @@ export class TradingOverlayController {
         text: formatPositionBadge(pos),
         color,
         dashed: false,
+        lineStyle: 'solid',
+        badgeAlign: pos.badgeAlign,
         kind: 'position'
       }
       chart.createOverlay({
@@ -164,14 +240,70 @@ export class TradingOverlayController {
         lock: true,
         points: [{ value: pos.entryPrice }],
         extendData: entryData,
-        styles: { yAxis: { color: '#ffffff', backgroundColor: color } } as any
-      }, 'candle_pane')
+        styles: { yAxis: { color: '#ffffff', backgroundColor: color } } as any,
+        onRightClick: () => {
+          if (pos.closable) {
+            this._onPositionClose?.({ position: { ...pos } })
+            return true
+          }
+          return false
+        },
+        onDoubleClick: () => {
+          if (pos.reversible) {
+            this._onPositionReverse?.({ position: { ...pos } })
+            return true
+          }
+          return false
+        }
+      } as any, 'candle_pane')
+
+      if (typeof pos.takeProfitPrice === 'number' && Number.isFinite(pos.takeProfitPrice)) {
+        const tpData: TradingLineData = {
+          text: `TP ${pos.side.toUpperCase()}`,
+          color: TP_COLOR,
+          dashed: true,
+          lineStyle: 'dashed',
+          badgeAlign: pos.badgeAlign,
+          kind: 'tp'
+        }
+        chart.createOverlay({
+          name: 'tradingLine',
+          id: `hc_tp_${pos.id}`,
+          groupId: TRADING_GROUP_ID,
+          lock: true,
+          points: [{ value: pos.takeProfitPrice }],
+          extendData: tpData,
+          styles: { yAxis: { color: '#ffffff', backgroundColor: TP_COLOR } } as any
+        }, 'candle_pane')
+      }
+
+      if (typeof pos.stopLossPrice === 'number' && Number.isFinite(pos.stopLossPrice)) {
+        const slData: TradingLineData = {
+          text: `SL ${pos.side.toUpperCase()}`,
+          color: SL_COLOR,
+          dashed: true,
+          lineStyle: 'dashed',
+          badgeAlign: pos.badgeAlign,
+          kind: 'sl'
+        }
+        chart.createOverlay({
+          name: 'tradingLine',
+          id: `hc_sl_${pos.id}`,
+          groupId: TRADING_GROUP_ID,
+          lock: true,
+          points: [{ value: pos.stopLossPrice }],
+          extendData: slData,
+          styles: { yAxis: { color: '#ffffff', backgroundColor: SL_COLOR } } as any
+        }, 'candle_pane')
+      }
 
       if (typeof pos.liquidationPrice === 'number' && Number.isFinite(pos.liquidationPrice)) {
         const liqData: TradingLineData = {
           text: `LIQ ${pos.side.toUpperCase()}`,
           color: LIQ_COLOR,
           dashed: true,
+          lineStyle: 'dashed',
+          badgeAlign: pos.badgeAlign,
           kind: 'liquidation'
         }
         chart.createOverlay({

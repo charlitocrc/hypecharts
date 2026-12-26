@@ -72,9 +72,23 @@ import { ChartSelectionError, SelectionRequests, isSelectionRequest } from './se
 import { validDatafeedConfiguration, type DiagnosticInput } from './diagnostics'
 import { computeSessionOverlay, SESSION_GROUP_ID, type ChartSessionsConfig } from './sessions'
 
-export type ChartProComponentApi = Omit<ChartPro, 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose' | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading' | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'removeShape'>
+export type ChartProComponentApi = Omit<
+  ChartPro,
+  | 'dispose' | 'getSelection' | 'on' | 'subscribeSelectionChange' | 'subscribeThemeChange' | 'subscribeDrawingsChange' | 'subscribeDispose'
+  | 'setOrders' | 'getOrders' | 'setPositions' | 'getPositions' | 'clearTrading'
+  | 'setAlerts' | 'getAlerts' | 'clearAlerts'
+  | 'setMarks' | 'getMarks' | 'clearMarks' | 'createShape' | 'updateShape' | 'getShapes' | 'removeShape' | 'clearShapes'
+  | 'addSeries' | 'removeSeries' | 'getSeries'
+  | 'setData' | 'updateBar'
+  | 'use' | 'removePlugin' | 'getPlugins' | 'registerShortcut'
+  | 'getVisibleRange' | 'setVisibleRange' | 'zoom' | 'resetViewport' | 'scrollToRealTime'
+  | 'priceToY' | 'yToPrice' | 'timestampToX' | 'xToTimestamp'
+> & {
+  applyDirectData (bars: KLineData[]): void
+  pushDirectBar (bar: KLineData): void
+}
 
-export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'priceAxisPosition' | 'quickTrade' | 'onContextMenu'>> {
+export interface ChartProComponentProps extends Required<Omit<ChartProOptions, 'container' | 'onSymbolResolveError' | 'onDiagnostic' | 'symbol' | 'period' | 'data' | 'exchange' | 'features' | 'headerButtons' | 'storage' | 'storageKeyPrefix' | 'watermark' | 'formatters' | 'sessions' | 'allowSecondCandles' | 'priceAxisPosition' | 'quickTrade' | 'beforeOrderMove' | 'slots' | 'catalog' | 'shortcuts' | 'plugins' | 'onContextMenu'>> {
   symbol: SymbolInfo
   period: Period
   features?: import('./types').ChartFeatures
@@ -84,6 +98,12 @@ export interface ChartProComponentProps extends Required<Omit<ChartProOptions, '
   sessions?: ChartSessionsConfig
   allowSecondCandles?: boolean
   quickTrade?: import('./types').QuickTradeOptions
+  slots?: import('./types').ChartSlots
+  catalog?: import('./catalog').ChartCatalogConfig
+  shortcuts?: import('./types').ChartShortcutsConfig
+  getChartInstance?: () => ChartPro | null
+  getCustomShortcuts?: () => import('./types').ChartCustomShortcut[]
+  getContextMenuProviders?: () => Array<import('./plugins').ChartContextMenuProvider>
   onContextMenu?: (ctx: import('./types').ChartContextMenuContext) => import('./types').ChartContextMenuItem[] | undefined | void
   ref: (chart: ChartProComponentApi) => void
   reportDiagnostic: (input: DiagnosticInput, current?: () => boolean) => void
@@ -92,6 +112,10 @@ export interface ChartProComponentProps extends Required<Omit<ChartProOptions, '
   onThemeChange?: (theme: string) => void
   onDrawingsChange?: (drawings: StoredDrawing[]) => void
   onReplayChange?: (state: ReplayState) => void
+  onBarUpdate?: (event: import('./events').ChartBarUpdateEvent) => void
+  onHistoryLoaded?: (event: import('./events').ChartHistoryLoadedEvent) => void
+  onIndicatorChange?: (event: import('./events').ChartIndicatorChangeEvent) => void
+  onChartTypeChange?: (type: ChartType) => void
 }
 
 interface ChartSnapshot {
@@ -200,13 +224,39 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       }
       return utils.formatBigNumber(volRaw)
     })()
-    return [
+    const defaultLegend = [
       { title: '', value: { text: s?.shortName ?? s?.name ?? s?.ticker ?? '', color: titleColor } },
       { title: { text: 'Time: ', color: labelColor }, value: { text: timeText, color: labelColor } },
       ...([['O: ', k.open], ['H: ', k.high], ['L: ', k.low], ['C: ', k.close]] as const).map(([t, v]) => ({ title: { text: t, color: labelColor }, value: { text: price(v), color: valueColor } })),
       { title: { text: 'V: ', color: labelColor }, value: { text: volText, color: valueColor } }
     ]
+    if (props.formatters?.formatLegend) {
+      try {
+        const custom = props.formatters.formatLegend({
+          bar: k,
+          symbol: s,
+          period: period(),
+          theme: resolveTheme(theme()).name,
+          defaultItems: defaultLegend.map(item => ({
+            title: typeof item.title === 'string' ? item.title : item.title.text,
+            value: item.value.text,
+            color: item.value.color
+          }))
+        })
+        if (Array.isArray(custom)) {
+          return custom.map(item => ({
+            title: item.title ? { text: item.title, color: labelColor } : '',
+            value: { text: item.value, color: item.color ?? valueColor }
+          }))
+        }
+      } catch (err) {
+        console.error('formatLegend callback failed', err)
+      }
+    }
+    return defaultLegend
   }
+
+  const [featuresState, setFeaturesState] = createSignal<import('./types').ChartFeatures>({ ...(props.features ?? {}) })
 
   const historyPager = new HistoryPager()
   const [historyPagingError, setHistoryPagingError] = createSignal(false)
@@ -1257,6 +1307,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     realtimeLastTimestamp = data.timestamp
     scheduleRealtimeUpdate()
     if (isNewBar && !isSynthetic(untrack(candleType)) && !isLineLocked(untrack(period))) realtimeScrollPending = true
+    props.onBarUpdate?.({ bar: { ...data }, symbol: untrack(symbol), period: untrack(period) })
   }
 
   const applyLastPriceLineForPeriod = (p: Period) => {
@@ -1307,6 +1358,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     }
     persistIndicators(activeIndicatorTicker, historyLabel('history_add_indicator', id))
     if (isStudySource(options?.source) || hasStudySourceDeps) void refreshStudySources()
+    props.onIndicatorChange?.({ indicators: getIndicatorsApi() })
     return id
   }
 
@@ -1322,6 +1374,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       setMainIndicators(mains.filter(id => id !== mainMatch))
       persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', mainMatch))
       if (hasStudySourceDeps) void refreshStudySources()
+      props.onIndicatorChange?.({ indicators: getIndicatorsApi() })
       return true
     }
     const subMatch = Object.keys(subs).find(id => id === needle || indicatorType(id) === needle.toUpperCase())
@@ -1332,6 +1385,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       setSubIndicators(next)
       persistIndicators(activeIndicatorTicker, historyLabel('history_remove_indicator', subMatch))
       if (hasStudySourceDeps) void refreshStudySources()
+      props.onIndicatorChange?.({ indicators: getIndicatorsApi() })
       return true
     }
     return false
@@ -1512,6 +1566,25 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       }
     },
     startReplay, stopReplay, getReplayState: () => replay.getState(),
+    setFeatures: patch => {
+      setFeaturesState(prev => {
+        const next = { ...prev, ...patch }
+        if (patch.drawingBar === false) setDrawingBarVisible(false)
+        else if (patch.drawingBar === true) setDrawingBarVisible(true)
+        return next
+      })
+    },
+    getFeatures: () => ({ ...untrack(featuresState) }),
+    applyDirectData: bars => {
+      rawData = [...bars].sort((a, b) => a.timestamp - b.timestamp)
+      setDataState(rawData.length ? 'ok' : 'empty')
+      setLoadingVisible(false)
+      presentData()
+      props.onHistoryLoaded?.({ count: rawData.length, symbol: untrack(symbol), period: untrack(period) })
+    },
+    pushDirectBar: bar => {
+      applyRealtimeBar(bar)
+    },
     getWorkspace: () => captureWorkspace(), applyWorkspace: state => applyWorkspace(state)
   })
 
@@ -1558,7 +1631,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (longPressOrigin && (Math.abs(e.clientX - longPressOrigin.x) > 10 || Math.abs(e.clientY - longPressOrigin.y) > 10)) cancelLongPress()
   }
   const openContextMenu = (clientX: number, clientY: number) => {
-    if (props.features?.contextMenu === false) return
+    if (featuresState().contextMenu === false) return
     if (!widget || !widgetRef) return
     const rect = widgetRef.getBoundingClientRect()
     const point = firstOf(widget.convertFromPixel([{ x: clientX - rect.left, y: clientY - rect.top }], { paneId: CANDLE_PANE, absolute: true }))
@@ -1570,19 +1643,28 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       }
       return utils.formatPrecision(value, candlePricePrecision)
     })()
-    let customItems: import('./types').ChartContextMenuItem[] = []
+    const menuCtx: import('./types').ChartContextMenuContext = {
+      price: typeof value === 'number' && isFinite(value) ? value : undefined,
+      formattedPrice,
+      timestamp: typeof point?.timestamp === 'number' ? point.timestamp : undefined,
+      symbol: untrack(symbol),
+      period: untrack(period)
+    }
+    const customItems: import('./types').ChartContextMenuItem[] = []
     if (props.onContextMenu) {
       try {
-        const res = props.onContextMenu({
-          price: typeof value === 'number' && isFinite(value) ? value : undefined,
-          formattedPrice,
-          timestamp: typeof point?.timestamp === 'number' ? point.timestamp : undefined,
-          symbol: untrack(symbol),
-          period: untrack(period)
-        })
-        customItems = Array.isArray(res) ? res : []
+        const res = props.onContextMenu(menuCtx)
+        if (Array.isArray(res)) customItems.push(...res)
       } catch (err) {
         console.error('onContextMenu callback failed', err)
+      }
+    }
+    for (const provider of props.getContextMenuProviders?.() ?? []) {
+      try {
+        const res = provider(menuCtx)
+        if (Array.isArray(res)) customItems.push(...res)
+      } catch (err) {
+        console.error('Context menu provider failed', err)
       }
     }
     menuOpenedAt = Date.now()
@@ -2057,6 +2139,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
     if (!isLineLockedPeriod(untrack(period), !!props.allowSecondCandles)) setStoredStyles({ ...(storedStyles() ?? {}), 'candle.type': nativeCandleType(type) })
     if (prev !== type && (isSynthetic(prev) || isSynthetic(type))) { presentData(); refreshDataDrawings() }
     if (record && prev !== type) recordHistory(historyLabel('history_chart_type'))
+    if (prev !== type) props.onChartTypeChange?.(type)
   }
 
   const copyPrice = () => {
@@ -2290,8 +2373,9 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       onZoom: dir => {
         const b = widget?.getSize(CANDLE_PANE, DomPosition.Main)
         widget?.zoomAtCoordinate(dir > 0 ? 1.12 : 1 / 1.12, { x: (b?.width ?? 0) / 2, y: (b?.height ?? 0) / 2 }, 180)
-      }
-    })
+      },
+      getCustomShortcuts: props.getCustomShortcuts
+    }, props.shortcuts, widgetRef?.closest('.klinecharts-pro') as Nullable<HTMLElement>)
 
     activeIndicatorTicker = symbolKey(symbol())
     restoreIndicators(activeIndicatorTicker, symbol().ticker)
@@ -2577,6 +2661,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
       <i class="icon-close klinecharts-pro-load-icon"/>
       <Show when={indicatorModalVisible()}>
         <IndicatorModal locale={props.locale} favorites={indicatorFavorites()} templates={indicatorTemplates()}
+          catalog={props.catalog?.indicators}
           onToggleFavorite={toggleIndicatorFavorite} onAddTemplate={addIndicatorFromTemplate}
           onDeleteTemplate={deleteIndicatorTemplate} onRenameTemplate={renameIndicatorTemplate}
           mainIndicators={mainIndicators()} subIndicators={subIndicators()}
@@ -2661,9 +2746,11 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
         locale={props.locale} drawing={drawing} periods={effectivePeriods()} defaultPreset={defaultDrawingPresets()[drawing.name]}
         onSetDefaultPreset={name => setDefaultDrawingPreset(drawing.name, name)} onSave={saveDrawing} onClose={() => setDrawingEditor(null)}/>
       }</Show>
-      <Show when={props.features?.header !== false}>
+      <Show when={featuresState().header !== false}>
         <PeriodBar locale={props.locale} period={period()} periods={effectivePeriods()} quickPeriods={props.quickPeriods} candleType={candleType()}
-          features={props.features} headerButtons={customHeaderButtons()} allowSecondCandles={props.allowSecondCandles}
+          features={featuresState()} headerButtons={customHeaderButtons()}
+          headerLeftSlot={props.slots?.headerLeft} headerRightSlot={props.slots?.headerRight} getChartInstance={props.getChartInstance}
+          allowSecondCandles={props.allowSecondCandles}
           onPeriodChange={p => { if (replayState().status !== 'idle') stopReplay(); changePeriod(p) }} onCandleTypeChange={changeCandleType}
           onIntervalBuilderClick={() => setIntervalBuilderVisible(true)}
           onIndicatorClick={() => setIndicatorModalVisible(v => !v)}
@@ -2745,7 +2832,22 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
             )
           })()}
         </Show>
-        <Show when={loadingVisible()}><Loading/></Show>
+        <Show when={loadingVisible()}>
+          <Show when={props.slots?.loadingState} fallback={<Loading/>}>
+            {(() => {
+              let host: HTMLDivElement | undefined
+              createEffect(() => {
+                const fn = props.slots?.loadingState
+                if (!fn || !host) return
+                host.innerHTML = ''
+                let cleanup: void | (() => void)
+                try { cleanup = fn(host, props.getChartInstance?.()?.getSelection() ?? null) } catch (e) { console.error('loadingState slot failed', e) }
+                onCleanup(() => { try { if (typeof cleanup === 'function') cleanup() } catch {}; host && (host.innerHTML = '') })
+              })
+              return <div ref={el => { host = el }} class="klinecharts-pro-slot-loading" />
+            })()}
+          </Show>
+        </Show>
         <Show when={keyHint().length > 0}><div class="klinecharts-pro-key-hint">{keyHint()}</div></Show>
         <Show when={replayState().status !== 'idle'}>
           <div class="klinecharts-pro-replay-bar" role="toolbar" aria-label={i18n('bar_replay', props.locale)}>
@@ -2771,11 +2873,32 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
           </div>
         </Show>
         <Show when={!loadingVisible() && dataState() !== 'ok'}>
-          <Empty text={i18n(dataState() === 'error' ? 'load_failed' : 'no_data', props.locale)}>
-            <Show when={dataState() === 'error'}><Button onClick={() => setRetryTick(t => t + 1)}>{i18n('retry', props.locale)}</Button></Show>
-          </Empty>
+          <Show when={props.slots?.emptyState} fallback={
+            <Empty text={i18n(dataState() === 'error' ? 'load_failed' : 'no_data', props.locale)}>
+              <Show when={dataState() === 'error'}><Button onClick={() => setRetryTick(t => t + 1)}>{i18n('retry', props.locale)}</Button></Show>
+            </Empty>
+          }>
+            {(() => {
+              let host: HTMLDivElement | undefined
+              createEffect(() => {
+                const fn = props.slots?.emptyState
+                if (!fn || !host) return
+                host.innerHTML = ''
+                let cleanup: void | (() => void)
+                try {
+                  cleanup = fn(host, {
+                    selection: props.getChartInstance?.()?.getSelection() ?? null,
+                    error: dataState() === 'error',
+                    retry: () => setRetryTick(t => t + 1)
+                  })
+                } catch (e) { console.error('emptyState slot failed', e) }
+                onCleanup(() => { try { if (typeof cleanup === 'function') cleanup() } catch {}; host && (host.innerHTML = '') })
+              })
+              return <div ref={el => { host = el }} class="klinecharts-pro-slot-empty" />
+            })()}
+          </Show>
         </Show>
-        <Show when={props.features?.drawingBar !== false}>
+        <Show when={featuresState().drawingBar !== false}>
           <div class="klinecharts-pro-drawing-toggle" role="button" tabIndex={0} aria-expanded={drawingBarVisible()}
             classList={{ 'is-open': drawingBarVisible() }} title={drawingBarVisible() ? 'Hide Drawings Toolbar' : 'Show Drawings Toolbar'}
             onKeyDown={keyClick} onClick={() => { startTransition(() => setDrawingBarVisible(!drawingBarVisible())).catch(() => {}) }}>
@@ -2783,7 +2906,7 @@ const ChartProComponent: Component<ChartProComponentProps> = props => {
           </div>
         </Show>
         <Show when={drawingBarVisible()}>
-          <DrawingBar locale={props.locale} favorites={toolbarFavorites()} onToggleFavorite={toggleToolbarFavorite}
+          <DrawingBar locale={props.locale} favorites={toolbarFavorites()} catalog={props.catalog?.drawings} onToggleFavorite={toggleToolbarFavorite}
             activeName={activeTool()} cursorMode={cursorMode()} continuous={continuousDrawing()}
             onCursorModeChange={changeCursorMode} onContinuousChange={setContinuousDrawing} onDrawingItemClick={createDrawing}
             onModeChange={mode => mutateDrawings(() => { widget?.overrideOverlay({ groupId: DRAWING_GROUP_ID, mode: mode as OverlayMode }) })}

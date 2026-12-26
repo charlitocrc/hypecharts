@@ -1,19 +1,27 @@
 import { render } from 'solid-js/web'
-import { utils, Nullable, DeepPartial, Styles, Chart, ActionType } from 'klinecharts'
+import { utils, Nullable, DeepPartial, Styles, Chart, ActionType, DomPosition, type KLineData } from 'klinecharts'
 import ChartProComponent, { type ChartProComponentApi } from './ChartProComponent'
-import { SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions, AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions, PriceAxisPosition, QuickTradeOptions, QuickTradeQuote } from './types'
+import {
+  SymbolInfo, Period, ChartPro, ChartProOptions, ChartSelection, ChartSelectionRequest, ChartSelectionOptions,
+  AddIndicatorOptions, ChartIndicatorInfo, ScreenshotOptions, ChartHeaderButton, ChartWatermarkOptions,
+  PriceAxisPosition, QuickTradeOptions, QuickTradeQuote, ChartFeatures, ChartCustomShortcut, ChartVisibleRangeInput
+} from './types'
 import type { ChartSessionsConfig } from './sessions'
 import type { ChartType } from './chartType'
-import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName } from './events'
+import { TypedEventEmitter, type ChartEventListener, type ChartEventMap, type ChartEventName, type ChartPointerEvent, type ChartVisibleRangeEvent } from './events'
 import { TradingOverlayController, type ChartOrder, type ChartPosition } from './trading'
-import { MarksAndShapesController, type ChartMark, type ChartShapeOptions } from './marks'
+import { AlertsOverlayController, type ChartAlert } from './alerts'
+import { MarksAndShapesController, type ChartMark, type ChartShapeOptions, type ChartShapeRecord } from './marks'
+import { CustomSeriesController, type ChartSeriesHandle, type ChartSeriesOptions } from './series'
+import { ChartPluginManager, type ChartContextMenuProvider, type ChartPlugin } from './plugins'
+import { registerCatalogTemplates } from './catalog'
 import { ChartSelectionError } from './selection'
 import { DiagnosticReporter } from './diagnostics'
 import { applyThemeCssVars, resolveTheme, type ThemeDefinition } from './theme'
 import { parseSymbolName } from './symbolSelect'
 import { parsePeriodText } from './aggregate'
-import { createExchangeDatafeed, createStaticDatafeed } from './datafeeds/static'
-import { setStorageAdapter } from './persist'
+import { createExchangeDatafeed, createStaticDatafeed, type StaticDatafeed } from './datafeeds/static'
+import { createScopedStorage, setStorageAdapter } from './persist'
 
 const DEFAULT_PERIOD: Period = { multiplier: 15, timespan: 'minute', text: '15m' }
 const normalizeSymbol = (symbol?: SymbolInfo | string): SymbolInfo =>
@@ -44,18 +52,48 @@ export default class KLineChartPro implements ChartPro {
   private _disposeListeners = new Set<() => void>()
   private _events = new TypedEventEmitter<ChartEventMap>()
   private _trading: TradingOverlayController
+  private _alerts: AlertsOverlayController
   private _marks: MarksAndShapesController
+  private _series: CustomSeriesController
+  private _plugins: ChartPluginManager
+  private _customShortcuts: ChartCustomShortcut[] = []
+  private _contextMenuProviders: ChartContextMenuProvider[] = []
+  private _staticFeed: StaticDatafeed | null = null
   private _crosshairHandler: ((data: any) => void) | null = null
   private _visibleRangeHandler: ((data: any) => void) | null = null
+  private _clickHandler: ((e: MouseEvent) => void) | null = null
+  private _dblClickHandler: ((e: MouseEvent) => void) | null = null
   private _disposing = false
 
   constructor (options: ChartProOptions) {
     this._diagnostics = new DiagnosticReporter(options.onDiagnostic)
     this._trading = new TradingOverlayController(() => this.getChart(), {
       onOrderMove: evt => { if (!this._disposing) this._events.emit('orderMove', evt) },
-      onOrderCancel: evt => { if (!this._disposing) this._events.emit('orderCancel', evt) }
+      onOrderCancel: evt => { if (!this._disposing) this._events.emit('orderCancel', evt) },
+      onPositionClose: evt => { if (!this._disposing) this._events.emit('positionClose', evt) },
+      onPositionReverse: evt => { if (!this._disposing) this._events.emit('positionReverse', evt) },
+      beforeOrderMove: options.beforeOrderMove
+    })
+    this._alerts = new AlertsOverlayController(() => this.getChart(), {
+      onAlertMove: evt => { if (!this._disposing) this._events.emit('alertMove', evt) },
+      onAlertDelete: evt => { if (!this._disposing) this._events.emit('alertDelete', evt) }
     })
     this._marks = new MarksAndShapesController(() => this.getChart())
+    this._series = new CustomSeriesController(() => this.getChart())
+    this._plugins = new ChartPluginManager({
+      chart: this,
+      on: (event, listener) => this.on(event, listener),
+      addHeaderButton: button => this.addHeaderButton(button),
+      addContextMenuProvider: provider => {
+        this._contextMenuProviders.push(provider)
+        return () => {
+          const idx = this._contextMenuProviders.indexOf(provider)
+          if (idx >= 0) this._contextMenuProviders.splice(idx, 1)
+        }
+      },
+      registerShortcut: shortcut => this.registerShortcut(shortcut)
+    })
+
     this._container = utils.isString(options.container) ? document.getElementById(options.container as string) : (options.container as HTMLElement)
     if (!this._container?.classList) {
       this._diagnostics.report({ code: 'container_not_found' })
@@ -63,11 +101,23 @@ export default class KLineChartPro implements ChartPro {
         ? `Chart container '${options.container}' was not found. Create it before constructing the chart.`
         : 'Chart container must be an existing element or its ID')
     }
-    if (options.storage !== undefined) {
-      setStorageAdapter(options.storage)
+    if (options.storage !== undefined || options.storageKeyPrefix) {
+      const adapter = createScopedStorage(options.storage ?? 'localStorage', options.storageKeyPrefix ?? '')
+      setStorageAdapter(adapter)
     }
-    const resolvedDatafeed = options.datafeed
-      ?? (options.data ? createStaticDatafeed(options.data) : options.exchange ? createExchangeDatafeed(options.exchange) : null)
+    if (options.catalog) {
+      registerCatalogTemplates(options.catalog)
+    }
+
+    let resolvedDatafeed = options.datafeed ?? null
+    if (!resolvedDatafeed) {
+      if (options.data) {
+        this._staticFeed = createStaticDatafeed(options.data)
+        resolvedDatafeed = this._staticFeed
+      } else if (options.exchange) {
+        resolvedDatafeed = createExchangeDatafeed(options.exchange)
+      }
+    }
     if (!resolvedDatafeed) {
       throw new Error('HypeChart requires one of `datafeed`, `data`, or `exchange` in options.')
     }
@@ -85,11 +135,15 @@ export default class KLineChartPro implements ChartPro {
         features={options.features} headerButtons={options.headerButtons}
         watermark={options.watermark} formatters={options.formatters} onContextMenu={options.onContextMenu}
         sessions={options.sessions} allowSecondCandles={options.allowSecondCandles} quickTrade={options.quickTrade}
+        slots={options.slots} catalog={options.catalog} shortcuts={options.shortcuts}
+        getChartInstance={() => this}
+        getCustomShortcuts={() => this._customShortcuts}
+        getContextMenuProviders={() => this._contextMenuProviders}
         symbol={normalizeSymbol(options.symbol)} period={normalizePeriod(options.period)}
         periods={options.periods ?? DEFAULT_PERIODS} quickPeriods={options.quickPeriods ?? ['15m', '1h', '4h']}
         timezone={options.timezone ?? 'Etc/UTC'} mainIndicators={options.mainIndicators ?? ['MA']}
         subIndicators={options.subIndicators ?? ['VOL']} onSymbolResolveError={options.onSymbolResolveError}
-        reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={resolvedDatafeed}
+        reportDiagnostic={(d, cur) => this._diagnostics.report(d, cur)} datafeed={resolvedDatafeed!}
         onThemeChange={name => {
           for (const l of [...this._themeListeners]) {
             if (this._disposing) break
@@ -105,6 +159,18 @@ export default class KLineChartPro implements ChartPro {
         onReplayChange={state => {
           if (!this._disposing) this._events.emit('replay', state)
         }}
+        onBarUpdate={evt => {
+          if (!this._disposing) this._events.emit('barUpdate', evt)
+        }}
+        onHistoryLoaded={evt => {
+          if (!this._disposing) this._events.emit('historyLoaded', evt)
+        }}
+        onIndicatorChange={evt => {
+          if (!this._disposing) this._events.emit('indicatorChange', evt)
+        }}
+        onChartTypeChange={type => {
+          if (!this._disposing) this._events.emit('chartTypeChange', type)
+        }}
         onSelectionChange={selection => {
           this._selection = selection
           for (const l of [...this._selectionListeners]) {
@@ -116,6 +182,12 @@ export default class KLineChartPro implements ChartPro {
     this._diagnosticObserver = new ResizeObserver(() => this._checkIntegration())
     this._diagnosticObserver.observe(this._container)
     this._checkIntegration()
+
+    if (options.plugins?.length) {
+      for (const plugin of options.plugins) {
+        this._plugins.use(plugin)
+      }
+    }
   }
 
   private _checkIntegration (): void {
@@ -129,6 +201,60 @@ export default class KLineChartPro implements ChartPro {
       if (getComputedStyle(this._container).getPropertyValue('--hypecharts-css-ready').trim() !== '1') warn('stylesheet_missing')
       if (this._container.getBoundingClientRect().height <= 0) warn('container_zero_height')
     })
+  }
+
+  private _pointerEventFromMouse (e: MouseEvent): ChartPointerEvent | null {
+    const chart = this.getChart()
+    const widgetEl = this._container?.querySelector('.klinecharts-pro-widget') as HTMLElement | null
+    if (!chart || !widgetEl) return null
+    const rect = widgetEl.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const raw = chart.convertFromPixel([{ x, y }], { paneId: 'candle_pane', absolute: false })
+    const pt = Array.isArray(raw) ? raw[0] : raw
+    const list = chart.getDataList()
+    const dataIndex = typeof pt?.dataIndex === 'number' ? Math.round(pt.dataIndex) : undefined
+    const bar = dataIndex !== undefined && dataIndex >= 0 && dataIndex < list.length ? list[dataIndex] : undefined
+    return {
+      x,
+      y,
+      price: typeof pt?.value === 'number' && Number.isFinite(pt.value) ? pt.value : undefined,
+      timestamp: typeof pt?.timestamp === 'number' ? pt.timestamp : bar?.timestamp,
+      dataIndex,
+      bar,
+      paneId: 'candle_pane'
+    }
+  }
+
+  private _ensureClickBridge (kind: 'click' | 'doubleClick'): void {
+    const widgetEl = this._container?.querySelector('.klinecharts-pro-widget') as HTMLElement | null
+    if (!widgetEl) return
+    if (kind === 'click' && !this._clickHandler) {
+      this._clickHandler = (e: MouseEvent) => {
+        if (this._disposing) return
+        const payload = this._pointerEventFromMouse(e)
+        if (payload) this._events.emit('click', payload)
+      }
+      widgetEl.addEventListener('click', this._clickHandler)
+    } else if (kind === 'doubleClick' && !this._dblClickHandler) {
+      this._dblClickHandler = (e: MouseEvent) => {
+        if (this._disposing) return
+        const payload = this._pointerEventFromMouse(e)
+        if (payload) this._events.emit('doubleClick', payload)
+      }
+      widgetEl.addEventListener('dblclick', this._dblClickHandler)
+    }
+  }
+
+  private _teardownClickBridge (kind: 'click' | 'doubleClick'): void {
+    const widgetEl = this._container?.querySelector('.klinecharts-pro-widget') as HTMLElement | null
+    if (kind === 'click' && this._clickHandler) {
+      widgetEl?.removeEventListener('click', this._clickHandler)
+      this._clickHandler = null
+    } else if (kind === 'doubleClick' && this._dblClickHandler) {
+      widgetEl?.removeEventListener('dblclick', this._dblClickHandler)
+      this._dblClickHandler = null
+    }
   }
 
   getWorkspace (): import('./workspace').ChartWorkspaceState {
@@ -148,10 +274,14 @@ export default class KLineChartPro implements ChartPro {
     const unsub = this._events.on(event, listener)
     if (event === 'crosshair') this._ensureCrosshairBridge()
     else if (event === 'visibleRange') this._ensureVisibleRangeBridge()
+    else if (event === 'click') this._ensureClickBridge('click')
+    else if (event === 'doubleClick') this._ensureClickBridge('doubleClick')
     return () => {
       unsub()
       if (event === 'crosshair' && this._events.listenerCount('crosshair') === 0) this._teardownCrosshairBridge()
       else if (event === 'visibleRange' && this._events.listenerCount('visibleRange') === 0) this._teardownVisibleRangeBridge()
+      else if (event === 'click' && this._events.listenerCount('click') === 0) this._teardownClickBridge('click')
+      else if (event === 'doubleClick' && this._events.listenerCount('doubleClick') === 0) this._teardownClickBridge('doubleClick')
     }
   }
   private _ensureCrosshairBridge (): void {
@@ -217,13 +347,154 @@ export default class KLineChartPro implements ChartPro {
   setPositions (positions: ChartPosition[]): void { if (!this._disposing) this._trading.setPositions(positions) }
   getPositions (): ChartPosition[] { return this._disposing ? [] : this._trading.getPositions() }
   clearTrading (): void { if (!this._disposing) this._trading.clear() }
+  setAlerts (alerts: ChartAlert[]): void { if (!this._disposing) this._alerts.setAlerts(alerts) }
+  getAlerts (): ChartAlert[] { return this._disposing ? [] : this._alerts.getAlerts() }
+  clearAlerts (): void { if (!this._disposing) this._alerts.clear() }
   setMarks (marks: ChartMark[]): void { if (!this._disposing) this._marks.setMarks(marks) }
   getMarks (): ChartMark[] { return this._disposing ? [] : this._marks.getMarks() }
   clearMarks (): void { if (!this._disposing) this._marks.clearMarks() }
   createShape (name: string, options: ChartShapeOptions): string | null {
     return this._disposing ? null : this._marks.createShape(name, options)
   }
+  updateShape (id: string, patch: Partial<Omit<ChartShapeOptions, 'id' | 'paneId'>>): boolean {
+    return this._disposing ? false : this._marks.updateShape(id, patch)
+  }
+  getShapes (): ChartShapeRecord[] {
+    return this._disposing ? [] : this._marks.getShapes()
+  }
   removeShape (id: string): void { if (!this._disposing) this._marks.removeShape(id) }
+  clearShapes (): void { if (!this._disposing) this._marks.clearShapes() }
+  addSeries (options: ChartSeriesOptions): ChartSeriesHandle | null {
+    return this._disposing ? null : this._series.addSeries(options)
+  }
+  removeSeries (id: string): boolean {
+    return this._disposing ? false : this._series.removeSeries(id)
+  }
+  getSeries (): string[] {
+    return this._disposing ? [] : this._series.getSeries()
+  }
+  setData (bars: KLineData[]): void {
+    if (this._disposing) return
+    if (this._staticFeed) this._staticFeed.setData(bars)
+    this._chartApi?.applyDirectData(bars)
+  }
+  updateBar (bar: KLineData): void {
+    if (this._disposing) return
+    if (this._staticFeed) this._staticFeed.push(bar)
+    else this._chartApi?.pushDirectBar(bar)
+  }
+  use (plugin: ChartPlugin): () => void {
+    return this._disposing ? () => {} : this._plugins.use(plugin)
+  }
+  removePlugin (id: string): boolean {
+    return this._disposing ? false : this._plugins.remove(id)
+  }
+  getPlugins (): string[] {
+    return this._disposing ? [] : this._plugins.list()
+  }
+  registerShortcut (shortcut: ChartCustomShortcut): () => void {
+    if (this._disposing) return () => {}
+    this._customShortcuts.push(shortcut)
+    return () => {
+      const idx = this._customShortcuts.indexOf(shortcut)
+      if (idx >= 0) this._customShortcuts.splice(idx, 1)
+    }
+  }
+  setFeatures (features: Partial<ChartFeatures>): void {
+    if (!this._disposing) this._chartApi?.setFeatures(features)
+  }
+  getFeatures (): ChartFeatures {
+    return this._chartApi?.getFeatures?.() ?? {}
+  }
+  getVisibleRange (): ChartVisibleRangeEvent | null {
+    const chart = this.getChart()
+    if (!chart) return null
+    const range = (chart as any).getVisibleRange?.()
+    if (!range) return null
+    const list = chart.getDataList()
+    const from = typeof range.from === 'number' ? range.from : 0
+    const to = typeof range.to === 'number' ? range.to : 0
+    return {
+      from,
+      to,
+      fromTimestamp: list[Math.max(0, Math.min(list.length - 1, Math.floor(from)))]?.timestamp,
+      toTimestamp: list[Math.max(0, Math.min(list.length - 1, Math.floor(to)))]?.timestamp
+    }
+  }
+  setVisibleRange (range: ChartVisibleRangeInput): void {
+    const chart = this.getChart()
+    if (!chart) return
+    const list = chart.getDataList()
+    if (!list.length) return
+    let fromIdx = typeof range.from === 'number' ? range.from : undefined
+    let toIdx = typeof range.to === 'number' ? range.to : undefined
+    if (fromIdx === undefined && typeof range.fromTimestamp === 'number') {
+      fromIdx = list.findIndex(b => b.timestamp >= range.fromTimestamp!)
+      if (fromIdx < 0) fromIdx = 0
+    }
+    if (toIdx === undefined && typeof range.toTimestamp === 'number') {
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].timestamp <= range.toTimestamp!) { toIdx = i; break }
+      }
+      if (toIdx === undefined) toIdx = list.length - 1
+    }
+    if (fromIdx === undefined && toIdx === undefined) return
+    const lo = Math.max(0, Math.min(list.length - 1, Math.floor(fromIdx ?? 0)))
+    const hi = Math.max(lo + 1, Math.min(list.length - 1, Math.ceil(toIdx ?? list.length - 1)))
+    const count = Math.max(1, hi - lo)
+    const size = chart.getSize('candle_pane', DomPosition.Main)
+    if (size?.width && size.width > 0) {
+      const barSpace = Math.max(1, Math.min(50, size.width / count))
+      chart.setBarSpace(barSpace)
+    }
+    chart.scrollToDataIndex(hi)
+  }
+  zoom (scale: number, coordinate?: { x: number; y: number }): void {
+    const chart = this.getChart()
+    if (!chart || !Number.isFinite(scale) || scale <= 0) return
+    const coord = coordinate ?? (() => {
+      const size = chart.getSize('candle_pane', DomPosition.Main)
+      return { x: (size?.width ?? 0) / 2, y: (size?.height ?? 0) / 2 }
+    })()
+    chart.zoomAtCoordinate(scale, coord, 160)
+  }
+  resetViewport (): void {
+    const chart = this.getChart()
+    if (!chart) return
+    chart.setBarSpace(8)
+    chart.scrollToRealTime(160)
+  }
+  scrollToRealTime (): void {
+    this.getChart()?.scrollToRealTime(160)
+  }
+  priceToY (price: number, paneId = 'candle_pane'): number | null {
+    const chart = this.getChart()
+    if (!chart || !Number.isFinite(price)) return null
+    const raw = chart.convertToPixel([{ value: price }], { paneId })
+    const pt = Array.isArray(raw) ? raw[0] : raw
+    return typeof pt?.y === 'number' && Number.isFinite(pt.y) ? pt.y : null
+  }
+  yToPrice (y: number, paneId = 'candle_pane'): number | null {
+    const chart = this.getChart()
+    if (!chart || !Number.isFinite(y)) return null
+    const raw = chart.convertFromPixel([{ y }], { paneId })
+    const pt = Array.isArray(raw) ? raw[0] : raw
+    return typeof pt?.value === 'number' && Number.isFinite(pt.value) ? pt.value : null
+  }
+  timestampToX (timestamp: number): number | null {
+    const chart = this.getChart()
+    if (!chart || !Number.isFinite(timestamp)) return null
+    const raw = chart.convertToPixel([{ timestamp }], { paneId: 'candle_pane' })
+    const pt = Array.isArray(raw) ? raw[0] : raw
+    return typeof pt?.x === 'number' && Number.isFinite(pt.x) ? pt.x : null
+  }
+  xToTimestamp (x: number): number | null {
+    const chart = this.getChart()
+    if (!chart || !Number.isFinite(x)) return null
+    const raw = chart.convertFromPixel([{ x }], { paneId: 'candle_pane' })
+    const pt = Array.isArray(raw) ? raw[0] : raw
+    return typeof pt?.timestamp === 'number' && Number.isFinite(pt.timestamp) ? pt.timestamp : null
+  }
   subscribeDrawingsChange (listener: (drawings: import('./persist').StoredDrawing[]) => void): () => void {
     if (this._disposing || this._dispose === null) return () => {}
     this._drawingsListeners.add(listener)
@@ -294,12 +565,19 @@ export default class KLineChartPro implements ChartPro {
   dispose (): void {
     if (this._dispose === null || this._disposing) return
     this._disposing = true
+    this._plugins.dispose()
+    this._customShortcuts.length = 0
+    this._contextMenuProviders.length = 0
     this._diagnostics.stop(); this._diagnosticObserver?.disconnect()
     if (this._diagnosticFrame !== null) cancelAnimationFrame(this._diagnosticFrame)
     this._trading.clear()
+    this._alerts.clear()
     this._marks.clear()
+    this._series.clear()
     this._teardownCrosshairBridge()
     this._teardownVisibleRangeBridge()
+    this._teardownClickBridge('click')
+    this._teardownClickBridge('doubleClick')
     this._events.clear()
     const listeners = [...this._disposeListeners]
     this._disposeListeners.clear(); this._selectionListeners.clear(); this._themeListeners.clear(); this._drawingsListeners.clear(); this._selection = null

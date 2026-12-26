@@ -2,10 +2,14 @@ import type { KLineData, Styles, DeepPartial, Nullable, Chart } from 'klinechart
 import type { ThemeDefinition } from './theme'
 import type { ChartType } from './chartType'
 import type { PlotStyle, ChartStorageOption } from './persist'
-import type { ChartEventListener, ChartEventName } from './events'
-import type { ChartOrder, ChartPosition } from './trading'
-import type { ChartMark, ChartShapeOptions } from './marks'
+import type { ChartEventListener, ChartEventName, ChartVisibleRangeEvent } from './events'
+import type { BeforeOrderMoveHook, ChartOrder, ChartPosition } from './trading'
+import type { ChartAlert } from './alerts'
+import type { ChartMark, ChartShapeOptions, ChartShapeRecord } from './marks'
 import type { ChartSessionsConfig } from './sessions'
+import type { ChartCatalogConfig } from './catalog'
+import type { ChartPlugin } from './plugins'
+import type { ChartSeriesHandle, ChartSeriesOptions } from './series'
 
 export interface SymbolInfo {
   ticker: string; name?: string; shortName?: string; exchange?: string; market?: string
@@ -120,11 +124,76 @@ export interface ChartWatermarkConfig {
 
 export type ChartWatermarkOptions = boolean | string | ChartWatermarkConfig
 
+export interface ChartLegendItem {
+  title: string
+  value: string
+  color?: string
+}
+
+export interface ChartLegendContext {
+  bar: KLineData
+  symbol: SymbolInfo
+  period: Period
+  theme: string
+  defaultItems: ChartLegendItem[]
+}
+
 export interface ChartCustomFormatters {
   formatDate?: (timestamp: number, type: 'xAxis' | 'crosshair' | 'tooltip') => string
   formatBigNumber?: (value: string | number) => string
   /** Formats prices in the main OHLCV tooltip and right-click context menu. */
   formatPrice?: (price: number) => string
+  /** Customize or replace the main candle OHLCV legend items. */
+  formatLegend?: (ctx: ChartLegendContext) => ChartLegendItem[] | null | undefined
+}
+
+export type ChartSlotRenderer<TContext = void> = (container: HTMLElement, context: TContext) => void | (() => void)
+
+export interface ChartSlots {
+  /** Custom DOM content rendered on the left side of the top header bar */
+  headerLeft?: ChartSlotRenderer<ChartPro>
+  /** Custom DOM content rendered on the right side of the top header bar */
+  headerRight?: ChartSlotRenderer<ChartPro>
+  /** Custom DOM content rendered in place of the default empty/error state */
+  emptyState?: ChartSlotRenderer<{ selection: ChartSelection | null; error: boolean; retry: () => void }>
+  /** Custom DOM content rendered in place of the default loading spinner */
+  loadingState?: ChartSlotRenderer<ChartSelection | null>
+}
+
+export type ShortcutAction =
+  | 'escape' | 'delete' | 'undo' | 'redo' | 'search' | 'copy' | 'paste'
+  | 'fullscreen' | 'reset' | 'scrollLeft' | 'scrollRight' | 'zoomIn' | 'zoomOut' | 'periodInput'
+  | 'drawHorizontalLine' | 'drawHorizontalRay' | 'drawTrendLine' | 'drawFib'
+  | 'drawVerticalLine' | 'drawCrossLine' | 'drawRect'
+
+export interface ChartCustomShortcut {
+  id?: string
+  /** Key combination such as `'Mod+K'`, `'Alt+Shift+B'`, `'Escape'`, or `'/'` */
+  combo: string
+  /** Optional guard predicate; shortcut only fires when this returns true */
+  when?: () => boolean
+  /** Invoked when matched; return `false` to skip `preventDefault()` */
+  handler: (event: KeyboardEvent) => void | boolean
+}
+
+export type ChartShortcutsConfig =
+  | boolean
+  | {
+      /** Set `false` to disable all keyboard shortcuts (default: `true`) */
+      enabled?: boolean
+      /** Attach keydown listener to `'document'` (default) or only the chart `'container'` */
+      scope?: 'document' | 'container'
+      /** Override or disable (`false`) individual built-in shortcut bindings */
+      bindings?: Partial<Record<ShortcutAction, string | false>>
+      /** Additional custom shortcuts */
+      custom?: ChartCustomShortcut[]
+    }
+
+export interface ChartVisibleRangeInput {
+  from?: number
+  to?: number
+  fromTimestamp?: number
+  toTimestamp?: number
 }
 
 export interface QuickTradeOrderRequest {
@@ -170,10 +239,12 @@ export type PriceAxisPosition = 'left' | 'right'
  */
 export interface ChartProOptions {
   container: string | HTMLElement; styles?: DeepPartial<Styles>; theme?: string | ThemeDefinition; locale?: string
-  drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]; storage?: ChartStorageOption
+  drawingBarVisible?: boolean; features?: ChartFeatures; headerButtons?: ChartHeaderButton[]
+  storage?: ChartStorageOption; storageKeyPrefix?: string
   watermark?: ChartWatermarkOptions; formatters?: ChartCustomFormatters
   sessions?: ChartSessionsConfig; allowSecondCandles?: boolean; priceAxisPosition?: PriceAxisPosition
-  quickTrade?: QuickTradeOptions
+  quickTrade?: QuickTradeOptions; beforeOrderMove?: BeforeOrderMoveHook
+  slots?: ChartSlots; catalog?: ChartCatalogConfig; shortcuts?: ChartShortcutsConfig; plugins?: ChartPlugin[]
   onContextMenu?: (ctx: ChartContextMenuContext) => ChartContextMenuItem[] | undefined | void
   symbol?: SymbolInfo | string; period?: Period | string; periods?: Period[]
   quickPeriods?: string[]; timezone?: string; mainIndicators?: string[]; subIndicators?: string[]
@@ -228,11 +299,37 @@ export interface ChartPro {
   setPositions (positions: ChartPosition[]): void
   getPositions (): ChartPosition[]
   clearTrading (): void
+  setAlerts (alerts: ChartAlert[]): void
+  getAlerts (): ChartAlert[]
+  clearAlerts (): void
   setMarks (marks: ChartMark[]): void
   getMarks (): ChartMark[]
   clearMarks (): void
   createShape (name: string, options: ChartShapeOptions): string | null
+  updateShape (id: string, patch: Partial<Omit<ChartShapeOptions, 'id' | 'paneId'>>): boolean
+  getShapes (): ChartShapeRecord[]
   removeShape (id: string): void
+  clearShapes (): void
+  addSeries (options: ChartSeriesOptions): ChartSeriesHandle | null
+  removeSeries (id: string): boolean
+  getSeries (): string[]
+  setData (bars: KLineData[]): void
+  updateBar (bar: KLineData): void
+  use (plugin: ChartPlugin): () => void
+  removePlugin (id: string): boolean
+  getPlugins (): string[]
+  registerShortcut (shortcut: ChartCustomShortcut): () => void
+  setFeatures (features: Partial<ChartFeatures>): void
+  getFeatures (): ChartFeatures
+  getVisibleRange (): ChartVisibleRangeEvent | null
+  setVisibleRange (range: ChartVisibleRangeInput): void
+  zoom (scale: number, coordinate?: { x: number; y: number }): void
+  resetViewport (): void
+  scrollToRealTime (): void
+  priceToY (price: number, paneId?: string): number | null
+  yToPrice (y: number, paneId?: string): number | null
+  timestampToX (timestamp: number): number | null
+  xToTimestamp (x: number): number | null
   addIndicator (name: string, options?: AddIndicatorOptions): string | null
   removeIndicator (idOrName: string): boolean
   getIndicators (): ChartIndicatorInfo[]

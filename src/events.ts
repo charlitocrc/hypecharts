@@ -1,8 +1,10 @@
 import type { KLineData } from 'klinecharts'
+import type { AlertDeleteEvent, AlertMoveEvent } from './alerts'
+import type { ChartType } from './chartType'
 import type { StoredDrawing } from './persist'
 import type { ReplayState } from './replay'
-import type { OrderCancelEvent, OrderMoveEvent } from './trading'
-import type { ChartSelection } from './types'
+import type { OrderCancelEvent, OrderMoveEvent, PositionCloseEvent, PositionReverseEvent } from './trading'
+import type { ChartIndicatorInfo, ChartSelection, Period, SymbolInfo } from './types'
 
 export interface ChartCrosshairEvent {
   timestamp?: number
@@ -18,15 +20,51 @@ export interface ChartVisibleRangeEvent {
   toTimestamp?: number
 }
 
+export interface ChartPointerEvent {
+  x: number
+  y: number
+  price?: number
+  timestamp?: number
+  dataIndex?: number
+  bar?: KLineData
+  paneId: string
+}
+
+export interface ChartBarUpdateEvent {
+  bar: KLineData
+  symbol: SymbolInfo
+  period: Period
+}
+
+export interface ChartHistoryLoadedEvent {
+  count: number
+  symbol: SymbolInfo
+  period: Period
+}
+
+export interface ChartIndicatorChangeEvent {
+  indicators: ChartIndicatorInfo[]
+}
+
 export interface ChartEventMap {
   selection: ChartSelection
   theme: string
   drawings: StoredDrawing[]
   crosshair: ChartCrosshairEvent
   visibleRange: ChartVisibleRangeEvent
+  click: ChartPointerEvent
+  doubleClick: ChartPointerEvent
+  barUpdate: ChartBarUpdateEvent
+  historyLoaded: ChartHistoryLoadedEvent
+  indicatorChange: ChartIndicatorChangeEvent
+  chartTypeChange: ChartType
   replay: ReplayState
   orderMove: OrderMoveEvent
   orderCancel: OrderCancelEvent
+  positionClose: PositionCloseEvent
+  positionReverse: PositionReverseEvent
+  alertMove: AlertMoveEvent
+  alertDelete: AlertDeleteEvent
   dispose: void
 }
 

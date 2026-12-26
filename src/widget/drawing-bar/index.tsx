@@ -2,6 +2,7 @@ import { Component, For, Show, createMemo, createSignal } from 'solid-js'
 import { OverlayCreate, OverlayMode } from 'klinecharts'
 import { List } from '../../component'
 import i18n from '../../i18n'
+import { resolveDrawingGroupTools, type ChartCatalogFilter, type CustomDrawingEntry } from '../../catalog'
 import {
   createSingleLineOptions, createMoreLineOptions, createPolygonOptions, createFibonacciOptions,
   createWaveOptions, createForecastOptions, createAnnotationOptions, createBrushOptions,
@@ -10,6 +11,7 @@ import {
 
 export interface DrawingBarProps {
   locale: string; activeName: string; cursorMode: CursorMode; continuous: boolean; favorites: string[]
+  catalog?: ChartCatalogFilter<CustomDrawingEntry>
   onToggleFavorite: (name: string) => void; onDrawingItemClick: (overlay: OverlayCreate) => void
   onCursorModeChange: (mode: CursorMode) => void; onModeChange: (mode: string) => void
   onLockChange: (lock: boolean) => void; onVisibleChange: (visible: boolean) => void
@@ -59,13 +61,16 @@ const DrawingBar: Component<DrawingBarProps> = props => {
   const currentCursor = createMemo(() => cursorOptions().find(o => o.key === props.cursorMode) ?? cursorOptions()[1])
 
   const overlays = createMemo(() => GROUPS.map(([key, , makeList]) => {
-    const icon = groupIcons()[key], list = makeList(props.locale)
+    const rawList = makeList(props.locale)
+    const list = resolveDrawingGroupTools(key, rawList, props.catalog)
+    const savedIcon = groupIcons()[key]
+    const icon = list.some(d => d.key === savedIcon) ? savedIcon : (list[0]?.key ?? savedIcon)
     return {
       key, icon, list,
       setter: (v: string) => setGroupIcons(cur => ({ ...cur, [key]: v })),
       label: optLabel(list.find(d => d.key === icon)?.text, icon)
     }
-  }))
+  }).filter(g => g.list.length > 0))
 
   const toolLookup = createMemo(() => {
     const map = new Map<string, { text: string; activate: () => void }>()

@@ -50,6 +50,8 @@
   "files": [
     "LICENSE",
     "README.md",
+    "llms.txt",
+    "llms-full.txt",
     "dist/"
   ],
   "repository": {

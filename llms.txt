@@ -1,0 +1,36 @@
+# HypeCharts
+
+> Open-source financial charting library (Apache-2.0) built on a vendored, patched KLineChart core. Ships 188 indicators, 97 drawing tools, 9 live exchange datafeeds, Theme API, Plugin API, DOM Slots, Catalog Curation, Auxiliary Series, Trading/Alerts Overlays, Bar Replay, React wrapper (`hypecharts/react`), and `<hype-chart>` Web Component.
+
+## Package Entry Points
+
+- `hypecharts`: Core `HypeChart` / `KLineChartPro` class, theme registry, plugin/catalog/alert/series/trading/marks/shortcuts/storage APIs, sync groups, grids, and built-in datafeeds.
+- `hypecharts/react`: SSR-safe `<HypeChart>` React component and `useHypeChart()` hook.
+- `hypecharts/datafeeds`: Standalone exchange datafeeds, `createStaticDatafeed`, `createCompositeDatafeed`, `createAggregatingDatafeed`, `fromTradingViewDatafeed`, `wrapDatafeed`.
+- `hypecharts/styles.css`: Required stylesheet (sets `--hypecharts-css-ready: 1`).
+
+## Documentation
+
+- [Full LLM API & Customization Reference](llms-full.txt): Complete TypeScript signatures, invariants, event payloads, and copy-pasteable recipes for coding agents.
+- [Customization Guide](docs/site/en-US/customization.md): Human-readable guide to plugins, DOM slots, catalog curation, shortcuts, auxiliary series, viewport/coordinate helpers, trading/alerts, theme tokens, scoped storage, React, and Web Components.
+- [API Reference](docs/site/en-US/api.md): Core options, methods, datafeed contract, and multi-chart sync/grid APIs.
+- [Getting Started](docs/site/en-US/getting-started.md): Installation and quickstart.
+- [Feature Parity Report](feature-parity.md): Maintained implementation evidence and scope boundaries.
+
+## Source Files (Key Contracts)
+
+- `src/index.ts`: All public exports.
+- `src/types.ts`: `ChartPro`, `ChartProOptions`, `Datafeed`, `ChartFeatures`, `ChartSlots`, `ChartShortcutsConfig`, `ChartCustomFormatters`, `ChartVisibleRangeInput`.
+- `src/plugins.ts`: `ChartPlugin`, `ChartPluginContext`, `ChartPluginManager`.
+- `src/catalog.ts`: `ChartCatalogConfig`, `resolveIndicatorCatalog`, `resolveDrawingGroupTools`.
+- `src/series.ts`: `ChartSeriesOptions`, `ChartSeriesHandle`, `CustomSeriesController`.
+- `src/trading.ts`: `ChartOrder`, `ChartPosition`, `BeforeOrderMoveHook`, `TradingOverlayController`.
+- `src/alerts.ts`: `ChartAlert`, `AlertsOverlayController`.
+- `src/marks.ts`: `ChartMark`, `ChartShapeOptions`, `ChartShapeRecord`, `MarksAndShapesController`.
+- `src/events.ts`: `ChartEventMap`, `ChartEventName`, `ChartPointerEvent`, `ChartVisibleRangeEvent`.
+- `src/theme.ts`: `ThemeDefinition` (`colors`, `typography`, `radius`, `density`, `styles`), `registerTheme`.
+- `src/shortcuts.ts`: `matchesCombo`, `DEFAULT_SHORTCUT_BINDINGS`, `bindShortcuts`.
+- `src/persist.ts`: `createScopedStorage`, `createMemoryStorage`, `ChartStorageAdapter`.
+- `src/datafeeds/middleware.ts`: `wrapDatafeed`, `DatafeedMiddlewareHooks`.
+- `src/react/index.ts`: `<HypeChart>` React component and `useHypeChart()`.
+- `src/webComponent.ts`: `defineHypeChartElement()`.

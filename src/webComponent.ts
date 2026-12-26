@@ -58,9 +58,10 @@ export function defineHypeChartElement (tagName = 'hype-chart'): void {
   if (customElements.get(tagName)) return
 
   class HypeChartElement extends HTMLElement implements HypeChartElementInstance {
-    static observedAttributes = ['symbol', 'period', 'theme', 'locale', 'timezone']
+    static observedAttributes = ['symbol', 'period', 'theme', 'locale', 'timezone', 'watermark', 'price-axis-position']
     private _chart: ChartPro | null = null
     private _host: HTMLDivElement | null = null
+    private _unsubs: Array<() => void> = []
     private _connected = false
 
     get chart (): ChartPro | null {
@@ -86,7 +87,12 @@ export function defineHypeChartElement (tagName = 'hype-chart'): void {
 
       void import('./KLineChartPro').then(({ default: KLineChartPro }) => {
         if (!this._connected || this._host !== host) return
-        this._chart = new KLineChartPro({
+        const axisAttr = this.getAttribute('price-axis-position')
+        const priceAxisPosition = axisAttr === 'left' || axisAttr === 'right' ? axisAttr : undefined
+        const watermarkAttr = this.getAttribute('watermark')
+        const watermark = watermarkAttr === null ? undefined : watermarkAttr === 'false' ? false : watermarkAttr === 'true' || watermarkAttr === '' ? true : watermarkAttr
+        const shortcutsAttr = parseBoolAttr(this, 'shortcuts')
+        const chart = new KLineChartPro({
           container: host,
           exchange,
           symbol: this.getAttribute('symbol') ?? 'BTCUSDT',
@@ -94,12 +100,32 @@ export function defineHypeChartElement (tagName = 'hype-chart'): void {
           theme: this.getAttribute('theme') ?? 'dark',
           locale: this.getAttribute('locale') ?? 'en-US',
           timezone: this.getAttribute('timezone') ?? 'Etc/UTC',
+          watermark,
+          priceAxisPosition,
+          shortcuts: shortcutsAttr,
+          storageKeyPrefix: this.getAttribute('storage-prefix') ?? undefined,
           mainIndicators: parseListAttr(this, 'main-indicators'),
           subIndicators: parseListAttr(this, 'sub-indicators'),
           drawingBarVisible: features.drawingBar ?? true,
           features
         })
-        this.dispatchEvent(new CustomEvent('hypechart:ready', { detail: { chart: this._chart } }))
+        this._chart = chart
+        const forward = <K extends import('./events').ChartEventName>(event: K, domEvent: string) => {
+          this._unsubs.push(chart.on(event, detail => {
+            this.dispatchEvent(new CustomEvent(domEvent, { detail, bubbles: true, composed: true }))
+          }))
+        }
+        forward('selection', 'hypechart:selection')
+        forward('theme', 'hypechart:theme')
+        forward('crosshair', 'hypechart:crosshair')
+        forward('visibleRange', 'hypechart:visible-range')
+        forward('click', 'hypechart:click')
+        forward('orderMove', 'hypechart:order-move')
+        forward('orderCancel', 'hypechart:order-cancel')
+        forward('alertMove', 'hypechart:alert-move')
+        forward('alertDelete', 'hypechart:alert-delete')
+        forward('dispose', 'hypechart:dispose')
+        this.dispatchEvent(new CustomEvent('hypechart:ready', { detail: { chart } }))
       })
     }
 
@@ -110,10 +136,14 @@ export function defineHypeChartElement (tagName = 'hype-chart'): void {
       else if (name === 'theme') this._chart.setTheme(newValue)
       else if (name === 'locale') this._chart.setLocale(newValue)
       else if (name === 'timezone') this._chart.setTimezone(newValue)
+      else if (name === 'watermark') this._chart.setWatermark(newValue === 'false' ? false : newValue === 'true' || newValue === '' ? true : newValue)
+      else if (name === 'price-axis-position' && (newValue === 'left' || newValue === 'right')) this._chart.setPriceAxisPosition(newValue)
     }
 
     disconnectedCallback (): void {
       this._connected = false
+      for (const fn of this._unsubs) fn()
+      this._unsubs = []
       this._chart?.dispose()
       this._chart = null
       this._host?.remove()
